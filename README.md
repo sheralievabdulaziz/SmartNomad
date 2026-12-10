@@ -90,8 +90,8 @@ routes come from a bundled seed, the AI assistant falls back to offline rules, a
 
 ### APK from CI
 
-[`.github/workflows/flutter_apk.yml`](.github/workflows/flutter_apk.yml) runs on every push that touches
-`mobile_app/`: Flutter setup → `pub get` → `gen-l10n` → `analyze` → `test` → `build apk --release` and uploads the
+[`.github/workflows/flutter_apk.yml`](.github/workflows/flutter_apk.yml) runs on every pull request (and push to `main`)
+that touches `mobile_app/`: Flutter setup → `pub get` → `gen-l10n` → `analyze` → `test` → `build apk --release` and uploads the
 artifact **`SafeTrekKG-release.apk`** (with its SHA-256). Download it from the workflow run's *Artifacts* section.
 Run the workflow manually (*Run workflow*) to bake a different `API_BASE_URL` into the APK.
 

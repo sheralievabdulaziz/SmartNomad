@@ -1,7 +1,10 @@
 name: flutter-apk
 
 on:
+  # Feature branches are built through their pull request; running on both the branch push and the
+  # PR doubled the Maven downloads and hit HTTP 429 rate limits.
   push:
+    branches: [main]
     paths: ["mobile_app/**", ".github/workflows/flutter_apk.yml"]
   pull_request:
     paths: ["mobile_app/**", ".github/workflows/flutter_apk.yml"]
@@ -47,6 +50,15 @@ jobs:
           channel: stable
           flutter-version: "3.50.2"
           cache: true
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('mobile_app/android/**/*.gradle*', 'mobile_app/android/gradle/wrapper/gradle-wrapper.properties', 'mobile_app/pubspec.lock') }}
+          restore-keys: gradle-${{ runner.os }}-
 
       - name: Flutter version
         run: flutter --version

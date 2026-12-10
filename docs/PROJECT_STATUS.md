@@ -14,7 +14,7 @@ Honest status of every module, as of this branch. Legend:
 |---|---|
 | `flutter analyze` (Flutter 3.50.2, Dart 3.14) | ✅ No issues |
 | `flutter test` | ✅ 43 tests pass (40 unit + 3 widget tests) |
-| `flutter build apk --release` | 🟡 **Not built in the development container**: it has no Android SDK and no access to Google's Maven / SDK servers. The APK is built by the `flutter-apk` GitHub Actions workflow. Check the workflow run on the pull request before relying on it |
+| `flutter build apk --release` | ✅ Built by the `flutter-apk` GitHub Actions workflow (artifact `SafeTrekKG-release.apk`, ~29.6 MB). Not built in the development container, which has no Android SDK |
 | 3D map page (`map.html` + `bridge.js`) in headless Chromium, all tiles returning 404 (airplane mode) and with a synthetic DEM | ✅ No JS errors; `ready` is sent; route (planned / walked / danger), markers, GPS dot, accuracy circle, chart cursor and attribution render in 2D and 3D; `setOffline` keeps the overlays; with WebGL disabled the page sends `webgl_unsupported`. This smoke test found and fixed three bugs (no `ready` offline, overlays lost on `setOffline`, GPS dot hidden by terrain) |
 | Run on an Android phone / emulator | ❌ Not done yet. Native parts (GPS, WebView + WebGL, notifications, TTS, SMS intent, secure storage) are only exercised through their Dart APIs |
 | iOS build | ❌ Not built (needs macOS + Xcode). The code and `Info.plist` are prepared, nothing in `lib/` is Android-only |
@@ -49,12 +49,12 @@ Honest status of every module, as of this branch. Legend:
 | Background GPS during a trip | ⚠️ | Foreground-service notification while the app runs. No separate background isolate: if Android kills the app, tracking stops until it is reopened |
 | Local notifications (return soon, overdue, off-trail) | 🟡 | Scheduled from the running app, not with exact alarms |
 | Demo mode (simulated GPS, deviation, `/api/demo/simulate-overdue`) | ✅ | Walker logic tested; escalation button calls the backend |
-| CI: `flutter_apk.yml` (pub get, gen-l10n, analyze, test, build, artifact `SafeTrekKG-release.apk`) | 🟡 | Written and reviewed; its first run happens on the pull request |
+| CI: `flutter_apk.yml` (pub get, gen-l10n, analyze, test, build, artifact `SafeTrekKG-release.apk`) | ✅ | Green on the pull request; Gradle runs on JDK 21 (Android lint needs it), Gradle cache enabled |
 | Release signing | ⚠️ | Uses the debug key unless `android/key.properties` is provided (git-ignored). Fine for the demo, not for Google Play |
 
 ## Known risks and next steps
 
-1. **Run the CI build** and install the APK on a real phone: check the WebView map (WebGL), the loopback server in
+1. Install the CI-built APK on a real phone and check the WebView map (WebGL), the loopback server in
    airplane mode, GPS permissions on Android 14+, and notifications permission on Android 13+.
 2. Native-speaker review of the Kyrgyz texts.
 3. Licensed imagery for offline use (Esri / ArcGIS licence or another provider), or terrain-only offline maps.
