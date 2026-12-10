@@ -83,11 +83,10 @@ class HomeScreen extends ConsumerWidget {
         // Quick actions grid
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: GridView.count(
-            crossAxisCount: 2,
+          child: GridView(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            childAspectRatio: 2.3,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisExtent: 80),
             children: [
               _Quick(icon: Icons.smart_toy_outlined, label: l.homeAskAssistant, onTap: () => context.go('/assistant')),
               _Quick(icon: Icons.download_for_offline_outlined, label: l.homeOfflineMaps, onTap: () => context.push('/offline')),

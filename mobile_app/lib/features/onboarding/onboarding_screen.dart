@@ -343,7 +343,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               Row(children: [
                 const Icon(Icons.telegram, color: StkColors.accent, size: 28),
                 const SizedBox(width: 8),
-                Text(l.onbTelegramTitle, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                Expanded(
+                  child: Text(l.onbTelegramTitle,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                ),
               ]),
               const SizedBox(height: 6),
               Text(l.onbTelegramBody),

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HTTPS everywhere, except:
+     * 127.0.0.1 / localhost — the in-app loopback tile server that powers the offline 3D map;
+     * 10.0.2.2 — the development backend as seen from the Android emulator.
+     For a backend on a LAN IP during a demo, add it here or (better) use the HTTPS Render deploy. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

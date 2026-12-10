@@ -2,12 +2,39 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>ky</string>
+		<string>ru</string>
+		<string>en</string>
+	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Safe Trek KG uses your location to show you on the trail map, warn when you leave the route and attach coordinates to SOS.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>During an active trip Safe Trek KG keeps tracking your route so rescuers get your last position if you do not return on time.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>sms</string>
+		<string>tel</string>
+		<string>https</string>
+		<string>tg</string>
+	</array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- loopback tile server (127.0.0.1) for the offline 3D map -->
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Safe Trek Kg</string>
+	<string>Safe Trek KG</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

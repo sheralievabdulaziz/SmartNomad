@@ -39,13 +39,16 @@ class RouteDetailScreen extends ConsumerWidget {
             Padding(padding: const EdgeInsets.all(16), child: Text(r.description(lang))),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: GridView.count(
-                crossAxisCount: 2,
+              child: GridView(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                childAspectRatio: 2.2,
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
+                // Fixed height (not an aspect ratio) so large system fonts never overflow.
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisExtent: 92,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                ),
                 children: [
                   StatTile(icon: Icons.landscape, label: l.routeMaxAltitude, value: l.valueMeters('${r.maxAltitudeM}')),
                   StatTile(icon: Icons.straighten, label: l.routeDistance, value: l.valueKm(r.distanceKm.toStringAsFixed(1))),

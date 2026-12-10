@@ -112,7 +112,7 @@
   }
 
   function addOverlays() {
-    var srcs = ["no-signal", "planned", "walked", "danger", "user-acc", "user", "cursor"];
+    var srcs = ["no-signal", "planned", "walked", "danger", "user-acc"];
     srcs.forEach(function (id) { if (!map.getSource(id)) map.addSource(id, { type: "geojson", data: emptyFC() }); });
     var layers = [
       { id: "no-signal-fill", type: "fill", source: "no-signal", paint: { "fill-color": "#64748b", "fill-opacity": 0.22 } },
@@ -127,11 +127,7 @@
       { id: "danger-line", type: "line", source: "danger", layout: { "line-join": "round", "line-cap": "round" },
         paint: { "line-color": COLORS.danger, "line-width": 6 } },
       { id: "user-acc-fill", type: "fill", source: "user-acc", paint: { "fill-color": COLORS.user, "fill-opacity": 0.15 } },
-      { id: "user-acc-line", type: "line", source: "user-acc", paint: { "line-color": COLORS.user, "line-width": 1 } },
-      { id: "user-dot", type: "circle", source: "user",
-        paint: { "circle-radius": 8, "circle-color": COLORS.user, "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } },
-      { id: "cursor-dot", type: "circle", source: "cursor",
-        paint: { "circle-radius": 7, "circle-color": "#F59E0B", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 } }
+      { id: "user-acc-line", type: "line", source: "user-acc", paint: { "line-color": COLORS.user, "line-width": 1 } }
     ];
     layers.forEach(function (l) { if (!map.getLayer(l.id)) map.addLayer(l); });
     redraw();
@@ -145,10 +141,34 @@
     setSource("walked", line(state.walked));
     setSource("danger", d && d.danger ? d.danger : emptyFC());
     var u = state.user;
-    setSource("user", u ? { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [u.lon, u.lat] } } : emptyFC());
     setSource("user-acc", u && u.acc ? { type: "Feature", properties: {}, geometry: circlePolygon(u.lon, u.lat, u.acc) } : emptyFC());
+    drawUserDot();
+    drawCursor();
+  }
+
+  // GPS dot and chart cursor are HTML markers (not circle layers) so 3D terrain can never hide them.
+  var cursorMarker = null;
+  function drawCursor() {
     var c = state.cursor;
-    setSource("cursor", c ? { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: c } } : emptyFC());
+    if (!c) { if (cursorMarker) { cursorMarker.remove(); cursorMarker = null; } return; }
+    if (!cursorMarker) {
+      var el = document.createElement("div");
+      el.className = "stk-cursor";
+      cursorMarker = new maplibregl.Marker({ element: el, opacityWhenCovered: "1" });
+    }
+    cursorMarker.setLngLat(c).addTo(map);
+  }
+
+  var userMarker = null;
+  function drawUserDot() {
+    var u = state.user;
+    if (!u) { if (userMarker) { userMarker.remove(); userMarker = null; } return; }
+    if (!userMarker) {
+      var el = document.createElement("div");
+      el.className = "stk-user";
+      userMarker = new maplibregl.Marker({ element: el, opacityWhenCovered: "1" });
+    }
+    userMarker.setLngLat([u.lon, u.lat]).addTo(map);
   }
 
   function drawMarkers() {
@@ -163,11 +183,20 @@
       el.textContent = st[1];
       el.title = mk.label || mk.type;
       var popup = new maplibregl.Popup({ offset: 18, closeButton: false }).setText(mk.label || mk.type);
-      htmlMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([mk.lon, mk.lat]).setPopup(popup).addTo(map));
+      htmlMarkers.push(new maplibregl.Marker({ element: el, opacityWhenCovered: "1" }).setLngLat([mk.lon, mk.lat]).setPopup(popup).addTo(map));
     });
   }
 
-  map.on("style.load", addOverlays);
+  // "ready" as soon as the style (and our overlay sources) exist. Do NOT wait for map "load": it only
+  // fires when every visible tile has loaded, which never happens offline outside the downloaded area.
+  var readySent = false;
+  map.on("style.load", function () {
+    addOverlays();
+    if (!readySent) {
+      readySent = true;
+      post({ type: "ready", webgl: true, offline: state.offline, mode: state.is3d ? "3d" : "2d" });
+    }
+  });
 
   map.on("dragstart", function (e) {
     if (e.originalEvent && state.follow) { state.follow = false; post({ type: "user_pan" }); }
@@ -179,10 +208,6 @@
     if (now - lastCam < 200) return;
     lastCam = now;
     post({ type: "camera", bearing: map.getBearing(), pitch: map.getPitch(), zoom: map.getZoom() });
-  });
-
-  map.on("load", function () {
-    post({ type: "ready", webgl: true, offline: state.offline, mode: state.is3d ? "3d" : "2d" });
   });
 
   function fitRoute(animate) {
@@ -228,7 +253,9 @@
       if (state.offline === !!off) return;
       state.offline = !!off;
       var center = map.getCenter(), zoom = map.getZoom(), pitch = map.getPitch(), bearing = map.getBearing();
-      map.setStyle(style());
+      // diff:false → full reload, so "style.load" fires and addOverlays() re-creates the route layers
+      // (a diffed setStyle would silently drop every layer that is not in style()).
+      map.setStyle(style(), { diff: false });
       map.once("style.load", function () { map.jumpTo({ center: center, zoom: zoom, pitch: pitch, bearing: bearing }); });
     },
     resize: function () { map.resize(); }

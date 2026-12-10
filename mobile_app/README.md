@@ -1,17 +1,24 @@
-# safe_trek_kg
+# Safe Trek KG — mobile app
 
-A new Flutter project.
+Flutter app (Android first, iOS-ready) for the Safe Trek KG mountain-safety platform. Overview, features and the
+backend are described in the [root README](../README.md).
 
-## Getting Started
+## Commands
 
-This project is a starting point for a Flutter application.
+```bash
+flutter pub get
+flutter gen-l10n            # generates lib/l10n/gen (git-ignored)
+flutter analyze
+flutter test
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
+flutter build apk --release --dart-define=API_BASE_URL=http://10.0.2.2:8000
+```
 
-A few resources to get you started if this is your first Flutter project:
+Toolchain: Flutter 3.50.2 / Dart 3.14, Java 17, Android compileSdk 37, minSdk 24.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Documentation
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- [Architecture](../docs/ARCHITECTURE.md): layers, offline action queue, localization (how to add a language)
+- [Offline maps](../docs/OFFLINE_MAPS.md): tile sources and licensing, loopback server, 2D fallback
+- [Demo guide](../docs/DEMO_GUIDE.md)
+- [Project status](../docs/PROJECT_STATUS.md)
