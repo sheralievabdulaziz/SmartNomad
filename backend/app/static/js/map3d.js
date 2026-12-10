@@ -59,7 +59,7 @@
       const mk = (label, title, fn) => {
         const b = document.createElement("button");
         b.type = "button"; b.title = title; b.textContent = label;
-        b.style.cssText = "width:auto;padding:0 8px;font:600 12px system-ui;";
+        b.style.cssText = "width:auto;padding:0 8px;font:600 12px system-ui;color:#0f172a;background:#fff;";
         b.addEventListener("click", fn);
         el.appendChild(b);
         return b;
