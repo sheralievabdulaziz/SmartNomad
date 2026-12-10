@@ -63,7 +63,7 @@ The project has two parts:
 
 ### Build and run
 
-Requirements: Flutter **3.50.2** (stable) / Dart 3.14, Java 17, Android SDK 37.
+Requirements: Flutter **3.50.2** (stable) / Dart 3.14, JDK 21 (for Gradle), Android SDK 37.
 
 ```bash
 cd mobile_app

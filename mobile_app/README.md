@@ -14,7 +14,7 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
 flutter build apk --release --dart-define=API_BASE_URL=http://10.0.2.2:8000
 ```
 
-Toolchain: Flutter 3.50.2 / Dart 3.14, Java 17, Android compileSdk 37, minSdk 24.
+Toolchain: Flutter 3.50.2 / Dart 3.14, JDK 21 (for Gradle), Android compileSdk 37, minSdk 24.
 
 ## Documentation
 
