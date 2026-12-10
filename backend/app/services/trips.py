@@ -1,0 +1,163 @@
+"""Trip lifecycle: create -> start -> (check-in / location / sos / extend) -> return | cancel."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.models import LocationUpdate, Route, Trip, TripStatus, User
+from app.schemas.trip import AlertOut, ExtendIn, LocationIn, TripCreate, TripOut
+from app.services import safety_engine
+from app.utils import iso_utc, utcnow
+
+
+def trip_out(trip: Trip) -> TripOut:
+    out = TripOut.model_validate(trip)
+    out.share_url = f"{get_settings().public_base_url.rstrip('/')}/trip/{trip.share_token}"
+    out.route_name = trip.route.name
+    out.current_alert_level = safety_engine.current_level(trip)
+    sched = safety_engine.escalation_schedule(trip)
+    out.escalation = {k: iso_utc(v) for k, v in sched.items()}
+    out.escalation["time_scale"] = safety_engine.time_scale(trip)
+    out.alerts = [AlertOut.model_validate(a) for a in trip.alerts]
+    return out
+
+
+def get_user_trip(db: Session, user: User, trip_id: int) -> Trip:
+    trip = db.get(Trip, trip_id)
+    if trip is None or trip.user_id != user.id:
+        raise HTTPException(404, "Trip not found")
+    return trip
+
+
+def create_trip(db: Session, user: User, body: TripCreate) -> Trip:
+    route = db.get(Route, body.route_id)
+    if route is None:
+        raise HTTPException(404, "Route not found")
+    now = utcnow()
+    start = body.start_time or now
+    if body.expected_return_time <= start:
+        raise HTTPException(422, "expected_return_time must be after start_time")
+    if body.expected_return_time - start > timedelta(days=30):
+        raise HTTPException(422, "Trips longer than 30 days are not supported")
+    members = [m.model_dump() for m in body.group_members]
+    trip = Trip(
+        user_id=user.id, route_id=route.id, group_size=max(body.group_size, len(members) or 1),
+        group_members=members, start_time=start, expected_return_time=body.expected_return_time,
+        notes=body.notes, status=TripStatus.DRAFT, is_demo=user.is_demo,
+    )
+    db.add(trip)
+    db.flush()
+    if body.start_now:
+        start_trip(db, trip, now)
+    db.commit()
+    db.refresh(trip)
+    return trip
+
+
+def start_trip(db: Session, trip: Trip, now: datetime | None = None) -> Trip:
+    now = now or utcnow()
+    if trip.status in TripStatus.IN_PROGRESS:
+        return trip  # idempotent
+    if trip.status != TripStatus.DRAFT:
+        raise HTTPException(409, f"Cannot start a trip in status '{trip.status}'")
+    if trip.expected_return_time <= now:
+        raise HTTPException(422, "expected_return_time is already in the past — extend it before starting")
+    trip.status = TripStatus.ACTIVE
+    trip.actual_start_time = now
+    return trip
+
+
+def _require_in_progress(trip: Trip) -> None:
+    if trip.status not in TripStatus.IN_PROGRESS:
+        raise HTTPException(409, f"Trip is not in progress (status '{trip.status}')")
+
+
+def return_trip(db: Session, trip: Trip, now: datetime | None = None) -> Trip:
+    now = now or utcnow()
+    if trip.status == TripStatus.RETURNED:
+        return trip  # idempotent
+    _require_in_progress(trip)
+    trip.status = TripStatus.RETURNED
+    trip.returned_at = now
+    safety_engine.resolve_trip_alerts(db, trip, "returned", now)
+    return trip
+
+
+def cancel_trip(db: Session, trip: Trip, now: datetime | None = None) -> Trip:
+    now = now or utcnow()
+    if trip.status == TripStatus.CANCELLED:
+        return trip
+    if trip.status not in (TripStatus.DRAFT, TripStatus.ACTIVE):
+        raise HTTPException(409, "Only draft or active (not overdue) trips can be cancelled; use /return instead")
+    trip.status = TripStatus.CANCELLED
+    safety_engine.resolve_trip_alerts(db, trip, "cancelled", now)
+    return trip
+
+
+def extend_trip(db: Session, trip: Trip, body: ExtendIn, now: datetime | None = None) -> Trip:
+    now = now or utcnow()
+    if trip.status not in (*TripStatus.IN_PROGRESS, TripStatus.DRAFT):
+        raise HTTPException(409, f"Cannot extend a trip in status '{trip.status}'")
+    if body.minutes is not None:
+        base = max(trip.expected_return_time, now)
+        new_time = base + timedelta(minutes=body.minutes)
+    else:
+        new_time = body.new_expected_return_time
+    if new_time <= now:
+        raise HTTPException(422, "New expected return time must be in the future")
+    trip.expected_return_time = new_time
+    if trip.status in TripStatus.OVERDUE:
+        # Extending the timer cancels overdue escalation, but never an open SOS.
+        safety_engine.resolve_trip_alerts(db, trip, "extended", now, types=("overdue",))
+        has_sos = any(a.type == "sos" and a.status != "resolved" for a in trip.alerts)
+        trip.status = TripStatus.ALERT_RESCUE if has_sos else TripStatus.ACTIVE
+    return trip
+
+
+def add_location(db: Session, trip: Trip, loc: LocationIn, source: str | None = None, now: datetime | None = None) -> LocationUpdate:
+    now = now or utcnow()
+    recorded = loc.recorded_at or now
+    if recorded > now + timedelta(minutes=5):
+        recorded = now  # clock skew protection
+    upd = LocationUpdate(
+        trip_id=trip.id, lat=loc.lat, lon=loc.lon, altitude_m=loc.altitude_m, accuracy_m=loc.accuracy_m,
+        battery_pct=loc.battery_pct, source=source or loc.source, recorded_at=recorded, received_at=now,
+    )
+    db.add(upd)
+    # Offline-queued points may arrive out of order: only newer fixes move the "last known" marker.
+    if trip.last_location_at is None or recorded >= trip.last_location_at:
+        trip.last_known_location = {
+            "lat": loc.lat, "lon": loc.lon, "altitude_m": loc.altitude_m, "accuracy_m": loc.accuracy_m,
+            "battery_pct": loc.battery_pct, "received_at": iso_utc(now), "source": upd.source,
+        }
+        trip.last_location_at = recorded
+    return upd
+
+
+def check_in(db: Session, trip: Trip, loc: LocationIn | None, now: datetime | None = None) -> Trip:
+    now = now or utcnow()
+    _require_in_progress(trip)
+    trip.last_check_in_at = now
+    if loc is not None:
+        add_location(db, trip, loc, source="check_in", now=now)
+    return trip
+
+
+def sos(db: Session, trip: Trip, loc: LocationIn | None, note: str | None, now: datetime | None = None):
+    now = now or utcnow()
+    if trip.status in TripStatus.TERMINAL:
+        raise HTTPException(409, f"Trip already {trip.status}")
+    if trip.status == TripStatus.DRAFT:
+        trip.status = TripStatus.ACTIVE
+        trip.actual_start_time = now
+    if loc is not None:
+        add_location(db, trip, loc, source="sos", now=now)
+    return safety_engine.trigger_sos(db, trip, now, note)
+
+
+def list_user_trips(db: Session, user: User) -> list[Trip]:
+    return list(db.scalars(select(Trip).where(Trip.user_id == user.id).order_by(Trip.created_at.desc())))

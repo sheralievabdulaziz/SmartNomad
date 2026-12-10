@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  {% include "_head.html" %}
+  <title>Safe Trek KG — Trip</title>
+  <meta name="robots" content="noindex">
+</head>
+<body class="bg-slate-950 text-slate-100">
+<div class="flex flex-col h-full">
+  {% if is_demo %}
+  <div class="bg-amber-500 text-black text-center text-xs font-bold py-1">DEMO TRIP — SYNTHETIC DATA, NO REAL PERSON</div>
+  {% endif %}
+  {% if route_disclaimer %}
+  <div class="bg-red-700 text-white text-center text-xs font-bold py-1" id="route-disclaimer">{{ route_disclaimer }}</div>
+  {% endif %}
+  <header class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center gap-3">
+    <div>
+      <div class="font-extrabold text-lg">🏔 Safe Trek KG</div>
+      <div class="text-xs text-slate-400">Explore Kyrgyzstan. Stay Safe. Stay Connected.</div>
+    </div>
+    <div class="ml-auto flex gap-1 text-xs" id="lang-switch">
+      <button data-lang="ky" class="px-2 py-1 rounded bg-slate-800">KY</button>
+      <button data-lang="ru" class="px-2 py-1 rounded bg-slate-800">RU</button>
+      <button data-lang="en" class="px-2 py-1 rounded bg-slate-800">EN</button>
+    </div>
+  </header>
+  <main class="flex-1 grid md:grid-cols-[360px_1fr] min-h-0">
+    <aside class="p-4 space-y-4 overflow-y-auto st-scroll bg-slate-900/60">
+      <div>
+        <div class="text-slate-400 text-xs uppercase" data-i18n="traveller">Traveller</div>
+        <div class="text-xl font-bold" id="tourist">…</div>
+        <div class="text-sm text-slate-300" id="route-name">…</div>
+      </div>
+      <div id="status-box" class="rounded-lg p-3 bg-slate-800">
+        <div class="text-xs uppercase text-slate-400" data-i18n="status">Status</div>
+        <div class="text-lg font-bold" id="status">…</div>
+      </div>
+      <div class="rounded-lg p-3 bg-slate-800">
+        <div class="text-xs uppercase text-slate-400" id="timer-label" data-i18n="timer_until">Expected back in</div>
+        <div class="text-3xl font-mono font-bold" id="timer">--:--:--</div>
+        <div class="text-xs text-slate-400 mt-1"><span data-i18n="expected">Expected return</span>: <span id="expected">…</span></div>
+      </div>
+      <div class="rounded-lg p-3 bg-slate-800">
+        <div class="text-xs uppercase text-slate-400" data-i18n="last_pos">Last known position</div>
+        <div class="font-mono" id="last-pos">—</div>
+        <div class="text-xs text-slate-400"><span data-i18n="recorded">Recorded</span>: <span id="last-time">—</span></div>
+        <div class="text-xs text-slate-400"><span data-i18n="received">Received by server</span>: <span id="last-received">—</span></div>
+      </div>
+      <div class="text-xs text-slate-500" data-i18n="privacy">Phone numbers and medical data are never shown on this page.</div>
+      <div class="text-xs text-slate-500" data-i18n="emergency">In an emergency in Kyrgyzstan call 112.</div>
+    </aside>
+    <div id="map" class="min-h-[420px]"></div>
+  </main>
+</div>
+<script>
+const TOKEN = {{ token | tojson }};
+const I18N = {
+  en: {traveller:"Traveller",status:"Status",timer_until:"Expected back in",timer_over:"Overdue by",expected:"Expected return",last_pos:"Last known position",recorded:"Recorded",received:"Received by server",privacy:"Phone numbers and medical data are never shown on this page.",emergency:"In an emergency in Kyrgyzstan call 112.",
+       st:{draft:"Planned",active:"On the trail",returned:"Returned safely ✅",overdue_user:"Overdue — tourist notified",overdue_contact:"Overdue — emergency contact notified",alert_rescue:"ALERT — rescue dashboard notified",cancelled:"Cancelled"}},
+  ru: {traveller:"Путешественник",status:"Статус",timer_until:"Вернётся через",timer_over:"Опоздание",expected:"Ожидаемое возвращение",last_pos:"Последняя известная позиция",recorded:"Записано",received:"Получено сервером",privacy:"Телефоны и медицинские данные на этой странице не показываются.",emergency:"В экстренной ситуации в Кыргызстане звоните 112.",
+       st:{draft:"Запланирован",active:"На маршруте",returned:"Вернулся благополучно ✅",overdue_user:"Просрочка — турист уведомлён",overdue_contact:"Просрочка — уведомлён близкий",alert_rescue:"ТРЕВОГА — уведомлены спасатели",cancelled:"Отменён"}},
+  ky: {traveller:"Саякатчы",status:"Абалы",timer_until:"Кайтууга чейин",timer_over:"Кечигүү",expected:"Күтүлгөн кайтуу",last_pos:"Акыркы белгилүү жайгашуу",recorded:"Жазылган",received:"Серверге келген",privacy:"Бул баракта телефон жана медициналык маалымат көрсөтүлбөйт.",emergency:"Кыргызстанда өзгөчө кырдаалда 112 чалыңыз.",
+       st:{draft:"Пландалган",active:"Маршрутта",returned:"Аман кайтты ✅",overdue_user:"Кечигүү — туристке кабар берилди",overdue_contact:"Кечигүү — жакынына кабар берилди",alert_rescue:"ТРЕВОГА — куткаруучуларга кабар берилди",cancelled:"Жокко чыгарылды"}},
+};
+const STATUS_BG = {active:"bg-green-700",draft:"bg-slate-700",returned:"bg-blue-700",overdue_user:"bg-yellow-600",overdue_contact:"bg-orange-600",alert_rescue:"bg-red-700",cancelled:"bg-slate-700"};
+let lang = new URLSearchParams(location.search).get("lang") || (navigator.language || "en").slice(0,2);
+if (!I18N[lang]) lang = "en";
+let data = null, clockOffset = 0, marker = null, firstFit = true;
+const M = SafeTrekMap.create("map");
+const fmt = (iso) => iso ? new Date(iso).toLocaleString() : "—";
+
+function applyI18n() {
+  document.querySelectorAll("[data-i18n]").forEach(el => { const k = el.dataset.i18n; if (I18N[lang][k]) el.textContent = I18N[lang][k]; });
+  document.documentElement.lang = lang;
+  if (data) render();
+}
+document.querySelectorAll("#lang-switch button").forEach(b => b.onclick = () => { lang = b.dataset.lang; applyI18n(); });
+
+function render() {
+  document.getElementById("tourist").textContent = `${data.tourist_name} · 👥 ${data.group_size}`;
+  document.getElementById("route-name").textContent = `${data.route.name[lang] || data.route.name.en} · ${data.route.max_altitude_m} m`;
+  const st = document.getElementById("status");
+  st.textContent = I18N[lang].st[data.status] || data.status;
+  document.getElementById("status-box").className = "rounded-lg p-3 " + (STATUS_BG[data.status] || "bg-slate-800");
+  document.getElementById("expected").textContent = fmt(data.expected_return_time);
+  const loc = data.last_known_location;
+  document.getElementById("last-pos").textContent = loc ? `${loc.lat.toFixed(5)}, ${loc.lon.toFixed(5)}${loc.altitude_m ? " · " + Math.round(loc.altitude_m) + " m" : ""}` : "—";
+  document.getElementById("last-time").textContent = fmt(data.last_location_at);
+  document.getElementById("last-received").textContent = fmt(loc && loc.received_at);
+}
+
+function tick() {
+  if (!data) return;
+  const el = document.getElementById("timer"), lbl = document.getElementById("timer-label");
+  if (data.status === "returned" || data.status === "cancelled") { el.textContent = "—"; return; }
+  const now = Date.now() + clockOffset;
+  let diff = Math.round((new Date(data.expected_return_time).getTime() - now) / 1000);
+  const over = diff < 0; diff = Math.abs(diff);
+  const h = Math.floor(diff / 3600), m = Math.floor(diff % 3600 / 60), s = diff % 60;
+  el.textContent = `${over ? "+" : ""}${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
+  el.className = "text-3xl font-mono font-bold " + (over ? "text-red-400" : "text-green-400");
+  lbl.textContent = over ? I18N[lang].timer_over : I18N[lang].timer_until;
+}
+
+function drawMap() {
+  const map = M.map;
+  const routeFeatures = data.route.geojson.features;
+  M.upsertGeoJSON("route", { type: "FeatureCollection", features: routeFeatures.filter(f => f.properties.kind === "route") }, [
+    { id: "route-casing", type: "line", paint: { "line-color": "#0f172a", "line-width": 7, "line-opacity": 0.6 } },
+    { id: "route-line", type: "line", paint: { "line-color": "#38bdf8", "line-width": 4, "line-dasharray": [2, 1] } },
+  ]);
+  M.upsertGeoJSON("nosignal", { type: "FeatureCollection", features: routeFeatures.filter(f => f.properties.kind === "no_signal") }, [
+    { id: "nosignal-fill", type: "fill", paint: { "fill-color": "#a855f7", "fill-opacity": 0.18 } },
+  ]);
+  M.upsertGeoJSON("waypoints", { type: "FeatureCollection", features: routeFeatures.filter(f => f.properties.kind === "waypoint") }, [
+    { id: "wp", type: "circle", paint: { "circle-radius": 6, "circle-stroke-width": 2, "circle-stroke-color": "#fff",
+      "circle-color": ["match", ["get", "type"], "water", "#0ea5e9", "camp", "#22c55e", "danger", "#ef4444", "#eab308"] } },
+  ]);
+  M.upsertGeoJSON("track", { type: "Feature", geometry: { type: "LineString", coordinates: data.track }, properties: {} }, [
+    { id: "track-line", type: "line", paint: { "line-color": "#f97316", "line-width": 4 } },
+  ]);
+  const loc = data.last_known_location;
+  if (loc) {
+    if (!marker) marker = new maplibregl.Marker({ element: SafeTrekMap.markerEl(SafeTrekMap.STATUS_COLORS[data.status] || "#22c55e", data.status === "alert_rescue") }).setLngLat([loc.lon, loc.lat]).addTo(map);
+    else marker.setLngLat([loc.lon, loc.lat]);
+  }
+  if (firstFit) { firstFit = false; M.flyToBbox(data.route.bbox); }
+}
+
+async function load() {
+  try {
+    const r = await fetch(`/api/public/trips/${encodeURIComponent(TOKEN)}`);
+    if (!r.ok) return;
+    data = await r.json();
+    clockOffset = new Date(data.server_time).getTime() - Date.now();
+    render(); tick();
+    if (M.map.loaded()) drawMap(); else M.map.once("load", drawMap);
+  } catch (e) { console.warn(e); }
+}
+M.map.on("load", () => { if (data) drawMap(); });
+applyI18n(); load();
+setInterval(tick, 1000);
+setInterval(load, 15000);
+</script>
+</body>
+</html>

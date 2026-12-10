@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <title>Safe Trek KG — Rescue login</title>
+  <meta name="robots" content="noindex">
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+  <div class="bg-red-700 text-white text-center font-extrabold tracking-wide py-2 text-sm">{{ banner }}</div>
+  <main class="flex-1 flex items-center justify-center p-4">
+    <form method="post" action="/rescue/login" class="w-full max-w-sm bg-slate-900 rounded-xl p-6 space-y-4 shadow-xl border border-slate-800">
+      <div>
+        <div class="text-2xl font-extrabold">🏔 Safe Trek KG</div>
+        <div class="text-slate-400 text-sm">Rescue Dashboard (demo)</div>
+      </div>
+      {% if error %}<div class="bg-red-900/60 text-red-200 rounded p-2 text-sm">{{ error }}</div>{% endif %}
+      <label class="block text-sm">Name / call sign
+        <input name="name" class="mt-1 w-full rounded bg-slate-800 border border-slate-700 px-3 py-2" placeholder="Rescuer 1" maxlength="120">
+      </label>
+      <label class="block text-sm">Password
+        <input name="password" type="password" required class="mt-1 w-full rounded bg-slate-800 border border-slate-700 px-3 py-2" autocomplete="current-password">
+      </label>
+      <button class="w-full bg-red-600 hover:bg-red-500 rounded py-2 font-bold">Enter dashboard</button>
+      <p class="text-xs text-slate-500">Password is set by <code>RESCUE_PASSWORD</code> in the server's <code>.env</code>.</p>
+    </form>
+  </main>
+</body>
+</html>
