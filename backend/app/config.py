@@ -1,0 +1,89 @@
+"""Application settings loaded from environment variables / `.env`.
+
+Every secret has an empty default so the app always starts in a safe
+DEMO configuration; nothing secret is ever committed to the repository.
+"""
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # --- general ---
+    app_name: str = "Safe Trek KG"
+    environment: str = "development"
+    public_base_url: str = "http://localhost:8000"
+    database_url: str = "sqlite:///./safetrek.db"
+    seed_on_startup: bool = True
+
+    # --- auth ---
+    jwt_secret: str = "dev-only-insecure-secret-change-me-in-production"
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 60 * 24 * 7
+
+    # --- rescue dashboard ---
+    rescue_password: str = "rescue-demo"
+    rescue_session_hours: int = 12
+
+    # --- scheduler / safety engine (all times are UTC) ---
+    scheduler_enabled: bool = True
+    scheduler_interval_seconds: int = 60
+    overdue_grace_minutes: int = 0
+    level2_delay_minutes: int = 30
+    level3_delay_minutes: int = 30
+
+    # --- demo mode ---
+    demo_mode_enabled: bool = True
+    # 60  => 1 real minute == 1 simulated hour ("1 hour = 1 minute")
+    # 12  => 5 real seconds == 1 simulated minute ("1 minute = 5 seconds")
+    demo_time_scale: float = 60.0
+    demo_tick_seconds: int = 5
+
+    # --- telegram ---
+    telegram_bot_token: str = ""
+    telegram_bot_username: str = "SafeTrekKGBot"
+    telegram_rescue_chat_id: str = ""
+    telegram_webhook_secret: str = ""
+    telegram_polling: bool = False
+
+    # --- LLM (optional; rule-based engine is used when key is empty) ---
+    llm_provider: str = "anthropic"
+    llm_api_key: str = ""
+    llm_model: str = "claude-opus-5-5"
+    llm_timeout_seconds: float = 30.0
+    llm_max_tool_rounds: int = 4
+
+    # --- weather ---
+    open_meteo_url: str = "https://api.open-meteo.com/v1/forecast"
+    weather_offline: bool = False
+    weather_cache_minutes: int = 30
+
+    cors_origins: list[str] = Field(default_factory=lambda: ["*"])
+
+    @property
+    def telegram_enabled(self) -> bool:
+        return bool(self.telegram_bot_token.strip())
+
+    @property
+    def llm_enabled(self) -> bool:
+        return bool(self.llm_api_key.strip())
+
+    @property
+    def sqlalchemy_url(self) -> str:
+        url = self.database_url
+        # Render / Heroku style URLs
+        if url.startswith("postgres://"):
+            url = "postgresql+psycopg://" + url[len("postgres://"):]
+        elif url.startswith("postgresql://"):
+            url = "postgresql+psycopg://" + url[len("postgresql://"):]
+        return url
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
