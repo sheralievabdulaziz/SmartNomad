@@ -1,0 +1,551 @@
+{
+  "@@locale": "en",
+  "appTitle": "Safe Trek KG",
+  "tagline": "Explore Kyrgyzstan. Stay Safe. Stay Connected.",
+  "navHome": "Home",
+  "navExplore": "Explore",
+  "navMap": "Map",
+  "navAssistant": "AI Assistant",
+  "navProfile": "Profile",
+  "commonContinue": "Continue",
+  "commonBack": "Back",
+  "commonCancel": "Cancel",
+  "commonSave": "Save",
+  "commonConfirm": "Confirm",
+  "commonRetry": "Retry",
+  "commonClose": "Close",
+  "commonDone": "Done",
+  "commonDelete": "Delete",
+  "commonShare": "Share",
+  "commonOptional": "optional",
+  "commonError": "Something went wrong: {error}",
+  "@commonError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "commonOffline": "Offline",
+  "commonOnline": "Online",
+  "commonLoading": "Loading…",
+  "demoRouteDisclaimer": "DEMO ROUTE — NOT FOR REAL NAVIGATION",
+  "notOfficialService": "Safe Trek KG is not an official emergency service. In an emergency call 112.",
+  "call112": "Call 112",
+  "chooseLanguageTitle": "Choose your language",
+  "chooseLanguageSubtitle": "You can change it later in Profile.",
+  "onbStepOf": "Step {current} of {total}",
+  "@onbStepOf": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "onbProfileTitle": "About you",
+  "onbName": "Name",
+  "onbPhone": "Phone number",
+  "onbCountry": "Country",
+  "onbAge": "Age",
+  "onbRequired": "Required",
+  "onbInvalidPhone": "Enter a valid phone number",
+  "onbInvalidAge": "Enter an age between 5 and 100",
+  "onbExperienceTitle": "Mountain experience",
+  "expBeginner": "Beginner",
+  "expIntermediate": "Intermediate",
+  "expExperienced": "Experienced",
+  "onbFitnessTitle": "Physical fitness",
+  "fitLow": "Low",
+  "fitMedium": "Medium",
+  "fitHigh": "High",
+  "onbDaysInKg": "Days already in Kyrgyzstan: {days}",
+  "@onbDaysInKg": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "onbGearTitle": "Your gear",
+  "gearTent": "Tent",
+  "gearFirstAid": "First-aid kit",
+  "gearWarmClothes": "Warm clothes",
+  "gearPowerBank": "Power bank",
+  "onbContactTitle": "Emergency contact",
+  "onbContactSubtitle": "This person is alerted if you don't return on time.",
+  "onbContactName": "Contact name",
+  "onbContactPhone": "Contact phone",
+  "onbTelegramTitle": "Telegram alerts",
+  "onbTelegramBody": "Link your contact to the Safe Trek KG Telegram bot so they receive alerts with your last coordinates.",
+  "onbTelegramLinkContact": "Send bot link to my contact",
+  "onbTelegramLinkSelf": "Link my own Telegram",
+  "onbTelegramNeedsAccount": "Needs internet — your account is created automatically when you are online. You can also do it later in Profile.",
+  "onbTelegramShareText": "Please open this link so you get Safe Trek KG alerts if I don't return from the mountains on time: {link}",
+  "@onbTelegramShareText": {
+    "placeholders": {
+      "link": {
+        "type": "String"
+      }
+    }
+  },
+  "onbMedicalTitle": "Medical card",
+  "onbMedicalSubtitle": "Optional. Shown only to rescuers on the password-protected dashboard.",
+  "medBloodType": "Blood type",
+  "medAllergies": "Allergies",
+  "medConditions": "Chronic conditions",
+  "medMedications": "Medications",
+  "onbFinish": "Finish",
+  "pledgeTitle": "Responsible Tourist Pledge",
+  "pledgeIntro": "Before your first trip, promise to travel responsibly in the mountains of Kyrgyzstan.",
+  "pledgeItem1": "I will register my route and return time before every trip.",
+  "pledgeItem2": "I will check the weather and turn back if conditions get worse.",
+  "pledgeItem3": "I will not go beyond my experience and fitness level.",
+  "pledgeItem4": "I will carry water, warm layers, a first-aid kit and a charged phone.",
+  "pledgeItem5": "I will respect nature and local people and leave no trace.",
+  "pledgeItem6": "I will press “I Returned” as soon as I am back safely.",
+  "pledgeAccept": "I take the pledge",
+  "pledgeAcceptedOn": "Pledge accepted on {date}",
+  "@pledgeAcceptedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "pledgeRequired": "Take the Responsible Tourist Pledge before your first trip.",
+  "badgeName": "Responsible Traveler — Kyrgyzstan",
+  "badgeEarned": "Badge earned!",
+  "homeGreeting": "Hello, {name}!",
+  "@homeGreeting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeNoActiveTrip": "No active trip",
+  "homeNoActiveTripBody": "Pick a route, download the offline map and register your return time.",
+  "homeActiveTrip": "Active trip",
+  "homeOpenTrip": "Open trip",
+  "homePlanTrip": "Plan a trip",
+  "homeAskAssistant": "Ask AI",
+  "homeOfflineMaps": "Offline maps",
+  "homeSyncQueue": "Sync queue",
+  "homeSafetyTips": "Safety tips",
+  "homeTip1": "Tell someone where you are going and when you will be back.",
+  "homeTip2": "Start early and be back at least 1 hour before sunset.",
+  "homeTip3": "Above 2500 m climb slowly and drink 3–4 L of water a day.",
+  "homePendingActions": "{count, plural, =0{All actions delivered} =1{1 action waiting to sync} other{{count} actions waiting to sync}}",
+  "@homePendingActions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exploreTitle": "Explore routes",
+  "filterAll": "All",
+  "diffEasy": "Easy",
+  "diffMedium": "Medium",
+  "diffHard": "Hard",
+  "routeMaxAltitude": "Max altitude",
+  "routeDistance": "Distance",
+  "routeDuration": "Duration",
+  "routeElevationGain": "Elevation gain",
+  "routeOvernight": "Overnight stay",
+  "routeHazards": "Hazards",
+  "routeNoSignal": "No-signal zones",
+  "routeBestSeason": "Best season",
+  "routeWaypoints": "Waypoints",
+  "valueMeters": "{value} m",
+  "@valueMeters": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "valueKm": "{value} km",
+  "@valueKm": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "routeViewOnMap": "View on 3D map",
+  "routePlanTrip": "Plan this trip",
+  "routesOfflineCopy": "Showing routes saved on this device (offline).",
+  "mapMyLocation": "My location",
+  "mapFollowMe": "Follow me",
+  "map2D": "2D",
+  "map3D": "3D",
+  "mapResetNorth": "Reset compass",
+  "mapFullscreen": "Fullscreen",
+  "mapExitFullscreen": "Exit fullscreen",
+  "mapAttribution": "Terrain: Mapzen / AWS Open Data | Imagery © Esri, Maxar, Earthstar Geographics",
+  "mapSelectRoute": "Select route",
+  "mapElevationProfile": "Elevation profile — tap to fly the camera",
+  "mapOffRouteTitle": "Off the trail!",
+  "mapOffRouteBody": "You are {meters} m from the trail. Stop, check the map and return to the marked route.",
+  "@mapOffRouteBody": {
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      }
+    }
+  },
+  "mapWebglUnsupported": "3D is not supported on this device — showing the 2D map.",
+  "mapUse2D": "Simple 2D map",
+  "mapUse3D": "3D satellite map",
+  "mapLegendPlanned": "Planned",
+  "mapLegendDone": "Walked",
+  "mapLegendDanger": "Danger",
+  "mapGpsAccuracy": "GPS ±{meters} m",
+  "@mapGpsAccuracy": {
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      }
+    }
+  },
+  "mapNoGps": "No GPS fix",
+  "mapLoading": "Loading map…",
+  "mapOfflineTiles": "Offline tiles",
+  "markerStart": "Start",
+  "markerFinish": "Finish",
+  "markerWater": "Water",
+  "markerCamp": "Camp",
+  "markerDanger": "Danger",
+  "markerViewpoint": "Viewpoint",
+  "assistantTabChat": "Chat",
+  "assistantTabTranslator": "Translator",
+  "assistantTabPhrasebook": "Phrasebook",
+  "assistantHint": "Ask about routes, weather, risks…",
+  "assistantSend": "Send",
+  "assistantWelcome": "Hi! I can recommend a route, assess the risk, check the weather and translate phrases.",
+  "assistantOffline": "No connection — answers come from offline safety tips. The phrasebook works offline.",
+  "assistantSuggest1": "Recommend a route for a beginner",
+  "assistantSuggest2": "Is Ala-Archa safe for me?",
+  "assistantSuggest3": "What should I pack?",
+  "assistantEngine": "Engine: {engine}",
+  "@assistantEngine": {
+    "placeholders": {
+      "engine": {
+        "type": "String"
+      }
+    }
+  },
+  "offlineAnswerEmergency": "🆘 Press SOS on the trip screen, call 112 (or send an SMS if calls fail). Stay where you are, keep warm and stay visible.",
+  "offlineAnswerPacking": "Checklist: waterproof jacket, warm layer, hat and gloves, sturdy boots, 2 L of water and a filter, food, headlamp, first-aid kit, sunscreen, power bank, offline map.",
+  "offlineAnswerAltitude": "Altitude sickness: headache, nausea, dizziness. Climb slowly, drink 3–4 L a day. If it gets worse — descend immediately and call 112.",
+  "offlineAnswerDefault": "I'm offline right now. I can still help with: emergency steps, packing list, altitude sickness and the phrasebook.",
+  "recCardTitle": "Recommended route",
+  "recRisk": "Risk",
+  "recWeather": "Weather",
+  "recSunset": "Sunset {time}",
+  "@recSunset": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "recChecklist": "Gear checklist",
+  "recConfirm": "Confirm route",
+  "recOther": "Other options",
+  "riskLow": "Low risk",
+  "riskModerate": "Moderate risk",
+  "riskHigh": "High risk",
+  "riskNotRecommended": "Not recommended",
+  "weatherNow": "Now {temp}°C",
+  "@weatherNow": {
+    "placeholders": {
+      "temp": {
+        "type": "String"
+      }
+    }
+  },
+  "weatherWind": "wind {speed} km/h",
+  "@weatherWind": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "weatherRange": "{min}…{max}°C",
+  "@weatherRange": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "weatherEstimate": "Offline estimate — check the forecast before you go.",
+  "weatherSource": "Weather data by Open-Meteo.com",
+  "translatorFrom": "From",
+  "translatorTo": "To",
+  "translatorInput": "Text to translate",
+  "translatorTranslate": "Translate",
+  "translatorSpeak": "Speak",
+  "translatorAuto": "Auto",
+  "translatorOfflineMatch": "Offline phrasebook match",
+  "translatorNoMatch": "No offline match. Connect to the internet for a full translation.",
+  "translatorBothLocal": "Emergency phrase — show both Kyrgyz and Russian to locals.",
+  "ttsVoiceFallback": "No Kyrgyz voice on this device — reading with the Russian voice.",
+  "phrasebookSearch": "Search phrases",
+  "phraseCatEmergency": "Emergency",
+  "phraseCatNavigation": "Navigation",
+  "phraseCatBasic": "Basic",
+  "phraseCatAccommodation": "Accommodation",
+  "phrasebookCount": "{count} phrases · works offline",
+  "@phrasebookCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "planTitle": "Plan trip",
+  "planRoute": "Route",
+  "planGroupSize": "Group size: {count}",
+  "@planGroupSize": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "planReturnTime": "Expected return time",
+  "planNotes": "Notes for rescuers",
+  "planStartNow": "Start the trip now",
+  "planCreate": "Register trip",
+  "planReturnTooEarly": "The return time must be in the future.",
+  "planSuggestedReturn": "Suggested by route duration: {hours} h",
+  "@planSuggestedReturn": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "planSunsetWarning": "Your return time is after sunset ({time}). Bring a headlamp or start earlier.",
+  "@planSunsetWarning": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "planSavedOffline": "Trip saved offline — it will be registered as soon as you are online.",
+  "planOfflinePackHint": "Download the offline map before you lose signal.",
+  "planActiveExists": "You already have an active trip. Finish it first.",
+  "tripTitle": "Active trip",
+  "tripTimeLeft": "Time left until return",
+  "tripOverdue": "Overdue",
+  "tripAltitude": "Altitude",
+  "tripRemaining": "Remaining",
+  "tripGps": "GPS",
+  "tripNetwork": "Network",
+  "tripStart": "Start trip",
+  "tripReturned": "I Returned",
+  "tripExtend": "Extend Trip",
+  "tripCheckIn": "Check-in: I'm OK",
+  "tripSos": "SOS",
+  "tripShare": "Share Live Trip",
+  "tripSosConfirmTitle": "Send SOS?",
+  "tripSosConfirmBody": "Your emergency contact and the rescue dashboard will receive your coordinates. Use only in a real emergency.",
+  "tripSosSend": "SEND SOS",
+  "tripSosQueued": "SOS saved offline — it will be sent automatically when a connection appears. Send an SMS now too.",
+  "tripSosSent": "SOS delivered to the rescue dashboard.",
+  "tripSosSms": "Send SOS by SMS",
+  "tripReturnedConfirm": "Confirm that you are back safely?",
+  "tripExtendTitle": "Extend trip by",
+  "tripExtendHours": "+{hours} h",
+  "@tripExtendHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "tripCompleted": "Welcome back! Trip completed.",
+  "tripShareMessage": "Follow my hike live on Safe Trek KG: {url}",
+  "@tripShareMessage": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "tripShareUnavailable": "The share link appears once the trip is registered online.",
+  "tripNoActive": "No active trip. Plan one from a route.",
+  "tripNotStarted": "Trip registered. Press Start when you leave the trailhead.",
+  "tripServerId": "Trip #{id}",
+  "@tripServerId": {
+    "placeholders": {
+      "id": {
+        "type": "int"
+      }
+    }
+  },
+  "tripLocalOnly": "Not yet registered on the server",
+  "tripCheckInSaved": "Check-in saved.",
+  "queueTitle": "Offline action queue",
+  "qSavedOffline": "Saved Offline",
+  "qPendingSync": "Pending Sync",
+  "qDelivered": "Delivered",
+  "qRejected": "Rejected",
+  "qSyncNow": "Sync now",
+  "qEmpty": "No actions yet.",
+  "qActionCreate": "Register trip",
+  "qActionStart": "Start Trip",
+  "qActionReturn": "I Returned",
+  "qActionExtend": "Extend Trip",
+  "qActionSos": "SOS",
+  "qActionGps": "GPS Update",
+  "qActionCheckIn": "Check-In",
+  "qActionCancel": "Cancel trip",
+  "qAttempts": "Attempts: {count}",
+  "@qAttempts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "qClearDelivered": "Clear delivered",
+  "offlineTitle": "Offline maps",
+  "offlineDownload": "Download Offline Map",
+  "offlineBuffer": "Buffer around the route: {km} km",
+  "@offlineBuffer": {
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "offlineZoom": "Zoom levels {min}–{max}",
+  "@offlineZoom": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "offlineIncludeImagery": "Include satellite imagery",
+  "offlineImageryNote": "Only if your imagery licence allows offline caching. 3D terrain (AWS Open Data) is always included.",
+  "offlineEstimated": "Estimated: {mb} MB · {tiles} tiles",
+  "@offlineEstimated": {
+    "placeholders": {
+      "mb": {
+        "type": "String"
+      },
+      "tiles": {
+        "type": "int"
+      }
+    }
+  },
+  "offlineProgress": "{done} / {total} tiles · {mb} MB",
+  "@offlineProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "mb": {
+        "type": "String"
+      }
+    }
+  },
+  "offlinePause": "Pause",
+  "offlineResume": "Resume",
+  "offlineStatusNone": "Not downloaded",
+  "offlineStatusDownloading": "Downloading",
+  "offlineStatusPaused": "Paused",
+  "offlineStatusReady": "Ready offline",
+  "offlineStatusFailed": "Failed: {error}",
+  "@offlineStatusFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "offlineNeedsNetwork": "Connect to the internet to download.",
+  "offlineIncludes": "Includes 3D terrain tiles, route GeoJSON, weather forecast, sunrise/sunset and the phrasebook.",
+  "offlineStorageUsed": "Storage used: {mb} MB",
+  "@offlineStorageUsed": {
+    "placeholders": {
+      "mb": {
+        "type": "String"
+      }
+    }
+  },
+  "profileTitle": "Profile",
+  "profileEdit": "Edit profile",
+  "profileLanguage": "Language",
+  "profileTheme": "Theme",
+  "themeSystem": "System",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "profileHighContrast": "High contrast (bright sunlight)",
+  "profileServer": "Server URL",
+  "profileAccount": "Account",
+  "profileAccountSynced": "Synced with the server",
+  "profileAccountLocal": "Saved on this device only",
+  "profileSyncAccount": "Create / sync account",
+  "profilePassword": "Password",
+  "profileLoginExisting": "This phone is already registered. Enter your password to sign in.",
+  "profileSignIn": "Sign in",
+  "profileTelegram": "Telegram",
+  "telegramLinked": "Linked",
+  "telegramNotLinked": "Not linked",
+  "profileDemoTitle": "Demo mode",
+  "demoGpsToggle": "DEMO GPS — SIMULATED LOCATION",
+  "demoGpsBody": "Simulates walking along the selected route (for presentations).",
+  "demoDeviationToggle": "Simulate leaving the trail",
+  "demoSpeed": "Simulation speed: ×{speed}",
+  "@demoSpeed": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "demoEscalation": "Run demo alert escalation",
+  "demoEscalationBody": "Creates a synthetic overdue trip on the server. Open /rescue to watch levels 1 → 2 → 3.",
+  "demoEscalationStarted": "Demo escalation started: trip #{id}.",
+  "@demoEscalationStarted": {
+    "placeholders": {
+      "id": {
+        "type": "int"
+      }
+    }
+  },
+  "demoOpenRescue": "Open rescue dashboard",
+  "profileMedical": "Medical card",
+  "profileAbout": "About & attribution",
+  "profileLicenses": "Open-source licences",
+  "profileResetApp": "Reset app data",
+  "profileResetConfirm": "Delete your profile, trips, queue and offline maps from this device?",
+  "profileBadges": "Badges",
+  "aboutText": "Safe Trek KG — hackathon project (SMARTNOMAD). Routes are approximate DEMO data, not verified GPX tracks.",
+  "permLocationDenied": "Location permission is needed for GPS tracking and SOS coordinates.",
+  "permOpenSettings": "Open settings",
+  "notifReturnSoonTitle": "Return time is close",
+  "notifReturnSoonBody": "Press “I Returned” or extend the trip, otherwise your contact will be alerted.",
+  "notifOverdueTitle": "You are overdue"
+}

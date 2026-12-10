@@ -1,0 +1,415 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/l10n.dart';
+import '../../core/theme.dart';
+import '../../services/phrasebook.dart';
+import '../../state/providers.dart';
+import '../../widgets/common.dart';
+import 'chat_controller.dart';
+import 'recommendation_card.dart';
+
+/// AI Assistant: chat (+ recommended-route card), AI Translator with TTS, offline Phrasebook.
+class AssistantScreen extends StatelessWidget {
+  const AssistantScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(l.navAssistant),
+          bottom: TabBar(
+            labelColor: Colors.white,
+            unselectedLabelColor: Colors.white70,
+            indicatorColor: StkColors.accent,
+            tabs: [
+              Tab(icon: const Icon(Icons.chat_bubble_outline), text: l.assistantTabChat),
+              Tab(icon: const Icon(Icons.translate), text: l.assistantTabTranslator),
+              Tab(icon: const Icon(Icons.menu_book), text: l.assistantTabPhrasebook),
+            ],
+          ),
+        ),
+        body: const TabBarView(children: [ChatTab(), TranslatorTab(), PhrasebookTab()]),
+      ),
+    );
+  }
+}
+
+// -----------------------------------------------------------------------------------------------
+class ChatTab extends ConsumerStatefulWidget {
+  const ChatTab({super.key});
+
+  @override
+  ConsumerState<ChatTab> createState() => _ChatTabState();
+}
+
+class _ChatTabState extends ConsumerState<ChatTab> {
+  final _input = TextEditingController();
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send(String text) async {
+    _input.clear();
+    final f = ref.read(chatProvider.notifier).send(text, context.contentLang);
+    setState(() {});
+    await f;
+    if (!mounted) return;
+    setState(() {});
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    if (_scroll.hasClients) {
+      _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    }
+  }
+
+  String _offlineAnswer(String intent) {
+    final l = context.l10n;
+    return switch (intent) {
+      'emergency' => l.offlineAnswerEmergency,
+      'altitude' => l.offlineAnswerAltitude,
+      'packing' => l.offlineAnswerPacking,
+      _ => l.offlineAnswerDefault,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final entries = ref.watch(chatProvider);
+    final busy = ref.read(chatProvider.notifier).busy;
+    final online = ref.watch(isOnlineProvider);
+    return Column(children: [
+      if (!online) InfoBanner(text: l.assistantOffline, color: StkColors.warning, icon: Icons.wifi_off),
+      Expanded(
+        child: ListView(controller: _scroll, padding: const EdgeInsets.symmetric(vertical: 8), children: [
+          _Bubble(fromUser: false, text: l.assistantWelcome),
+          if (entries.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Wrap(spacing: 8, runSpacing: 4, children: [
+                for (final s in [l.assistantSuggest1, l.assistantSuggest2, l.assistantSuggest3])
+                  ActionChip(label: Text(s), onPressed: () => _send(s)),
+              ]),
+            ),
+          for (final e in entries) ...[
+            _Bubble(
+              fromUser: e.fromUser,
+              text: e.offline ? _offlineAnswer(e.text) : e.text,
+              footer: e.response == null
+                  ? null
+                  : l.assistantEngine(e.response!['engine'] == 'llm' ? 'Claude' : 'Rule-Based'),
+            ),
+            if (e.response != null) RecommendationCard(response: e.response!),
+          ],
+          if (busy) const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator())),
+        ]),
+      ),
+      SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+          child: Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _input,
+                minLines: 1,
+                maxLines: 4,
+                textInputAction: TextInputAction.send,
+                onSubmitted: _send,
+                decoration: InputDecoration(hintText: l.assistantHint, isDense: true),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton.filled(
+              tooltip: l.assistantSend,
+              onPressed: busy ? null : () => _send(_input.text),
+              icon: const Icon(Icons.send),
+              iconSize: 26,
+            ),
+          ]),
+        ),
+      ),
+    ]);
+  }
+}
+
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.fromUser, required this.text, this.footer});
+  final bool fromUser;
+  final String text;
+  final String? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Align(
+      alignment: fromUser ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.86),
+        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: fromUser ? StkColors.secondary : scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SelectableText(text, style: TextStyle(color: fromUser ? Colors.white : scheme.onSurface, fontSize: 15)),
+          if (footer != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(footer!, style: Theme.of(context).textTheme.labelSmall),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+// -----------------------------------------------------------------------------------------------
+const _langs = ['ky', 'ru', 'en'];
+const _flags = {'ky': '🇰🇬', 'ru': '🇷🇺', 'en': '🇬🇧'};
+
+class TranslatorTab extends ConsumerStatefulWidget {
+  const TranslatorTab({super.key});
+
+  @override
+  ConsumerState<TranslatorTab> createState() => _TranslatorTabState();
+}
+
+class _TranslatorTabState extends ConsumerState<TranslatorTab> {
+  final _input = TextEditingController();
+  String? _source; // null = auto
+  String _target = 'ky';
+  bool _busy = false;
+  Map<String, String> _out = const {};
+  String? _note;
+  bool _important = false;
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  Future<void> _translate() async {
+    final l = context.l10n;
+    final text = _input.text.trim();
+    if (text.isEmpty) return;
+    setState(() => _busy = true);
+    Map<String, String> out = {};
+    String? note;
+    var important = false;
+    try {
+      if (!ref.read(connectivityProvider).isOnline) throw Exception('offline');
+      final r = await ref.read(apiClientProvider).translate(text, _target, source: _source);
+      important = r['important'] == true;
+      out[_target] = '${r['translation'] ?? ''}';
+      for (final k in _langs) {
+        if (r[k] is String) out[k] = r[k] as String;
+      }
+      if (r['both_local'] == true || important) note = l.translatorBothLocal;
+    } catch (_) {
+      final book = await ref.read(phrasebookProvider.future);
+      final m = book.match(text);
+      if (m != null) {
+        out = {for (final k in _langs) k: m.phrase.text(k)};
+        important = m.phrase.important;
+        note = important ? '${l.translatorOfflineMatch} · ${l.translatorBothLocal}' : l.translatorOfflineMatch;
+      } else {
+        note = l.translatorNoMatch;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _out = out;
+      _note = note;
+      _important = important;
+    });
+  }
+
+  Future<void> _speak(String text, String lang) async {
+    final fallback = await ref.read(ttsProvider).speak(text, lang);
+    if (fallback && mounted) showSnack(context, context.l10n.ttsVoiceFallback);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final shown = <String>[
+      _target,
+      if (_important) ...['ky', 'ru'].where((k) => k != _target),
+    ].where((k) => (_out[k] ?? '').isNotEmpty).toList();
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      Row(children: [
+        Expanded(
+          child: DropdownButtonFormField<String?>(
+            initialValue: _source,
+            decoration: InputDecoration(labelText: l.translatorFrom),
+            items: [
+              DropdownMenuItem(value: null, child: Text(l.translatorAuto)),
+              for (final k in _langs) DropdownMenuItem(value: k, child: Text('${_flags[k]} ${kLanguageNativeNames[k]}')),
+            ],
+            onChanged: (v) => setState(() => _source = v),
+          ),
+        ),
+        const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Icon(Icons.arrow_forward)),
+        Expanded(
+          child: DropdownButtonFormField<String>(
+            initialValue: _target,
+            decoration: InputDecoration(labelText: l.translatorTo),
+            items: [
+              for (final k in _langs) DropdownMenuItem(value: k, child: Text('${_flags[k]} ${kLanguageNativeNames[k]}')),
+            ],
+            onChanged: (v) => setState(() => _target = v ?? 'ky'),
+          ),
+        ),
+      ]),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _input,
+        minLines: 2,
+        maxLines: 5,
+        decoration: InputDecoration(labelText: l.translatorInput),
+      ),
+      const SizedBox(height: 12),
+      FilledButton.icon(
+        onPressed: _busy ? null : _translate,
+        icon: _busy
+            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.translate),
+        label: Text(l.translatorTranslate),
+      ),
+      const SizedBox(height: 16),
+      if (_note != null)
+        Text(_note!, style: TextStyle(color: _important ? StkColors.emergency : StkColors.secondary, fontWeight: FontWeight.w700)),
+      for (final k in shown)
+        Card(
+          margin: const EdgeInsets.only(top: 8),
+          child: ListTile(
+            leading: Text(_flags[k]!, style: const TextStyle(fontSize: 26)),
+            title: Text(_out[k]!, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            trailing: IconButton(
+              tooltip: l.translatorSpeak,
+              icon: const Icon(Icons.volume_up, size: 30),
+              onPressed: () => _speak(_out[k]!, k),
+            ),
+          ),
+        ),
+    ]);
+  }
+}
+
+// -----------------------------------------------------------------------------------------------
+class PhrasebookTab extends ConsumerStatefulWidget {
+  const PhrasebookTab({super.key});
+
+  @override
+  ConsumerState<PhrasebookTab> createState() => _PhrasebookTabState();
+}
+
+class _PhrasebookTabState extends ConsumerState<PhrasebookTab> {
+  String _query = '';
+  String? _category;
+
+  String _catLabel(BuildContext context, String c) => switch (c) {
+        'emergency' => context.l10n.phraseCatEmergency,
+        'navigation' => context.l10n.phraseCatNavigation,
+        'accommodation' => context.l10n.phraseCatAccommodation,
+        _ => context.l10n.phraseCatBasic,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final lang = context.contentLang;
+    final async = ref.watch(phrasebookProvider);
+    return async.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => Center(child: Text(l.commonError('$e'))),
+      data: (Phrasebook book) {
+        final list = book.search(_query).where((p) => _category == null || p.category == _category).toList();
+        return Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+            child: TextField(
+              onChanged: (v) => setState(() => _query = v),
+              decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: l.phrasebookSearch, isDense: true),
+            ),
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Row(children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: ChoiceChip(label: Text(l.filterAll), selected: _category == null, onSelected: (_) => setState(() => _category = null)),
+              ),
+              for (final c in book.categories)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: ChoiceChip(
+                    label: Text(_catLabel(context, c)),
+                    selected: _category == c,
+                    onSelected: (_) => setState(() => _category = c),
+                  ),
+                ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Align(alignment: Alignment.centerLeft, child: Text(l.phrasebookCount(book.phrases.length))),
+          ),
+          Expanded(
+            child: ListView.builder(
+              itemCount: list.length,
+              itemBuilder: (_, i) {
+                final p = list[i];
+                return Card(
+                  color: p.important ? StkColors.emergency.withValues(alpha: 0.08) : null,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(p.text(lang), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                          const SizedBox(height: 4),
+                          Text('🇰🇬 ${p.ky}', style: const TextStyle(fontSize: 18)),
+                          Text('🇷🇺 ${p.ru}'),
+                          if (lang != 'en') Text('🇬🇧 ${p.en}', style: Theme.of(context).textTheme.bodySmall),
+                        ]),
+                      ),
+                      Column(children: [
+                        IconButton(
+                          tooltip: '${l.translatorSpeak} KY',
+                          icon: const Icon(Icons.volume_up),
+                          onPressed: () async {
+                            final fb = await ref.read(ttsProvider).speak(p.ky, 'ky');
+                            if (fb && context.mounted) showSnack(context, l.ttsVoiceFallback);
+                          },
+                        ),
+                        IconButton(
+                          tooltip: '${l.translatorSpeak} RU',
+                          icon: const Icon(Icons.record_voice_over_outlined),
+                          onPressed: () => ref.read(ttsProvider).speak(p.ru, 'ru'),
+                        ),
+                      ]),
+                    ]),
+                  ),
+                );
+              },
+            ),
+          ),
+        ]);
+      },
+    );
+  }
+}

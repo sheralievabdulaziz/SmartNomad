@@ -2,125 +2,193 @@
 
 **Explore Kyrgyzstan. Stay Safe. Stay Connected.**
 
-Платформа безопасности туристов в горах Кыргызстана (хакатон SMARTNOMAD). Турист указывает маршрут и время возвращения;
-если он не вернулся, система автоматически поднимает тревогу по трём уровням: сам турист → близкий человек (Telegram)
-→ 3D-панель спасателей.
+Safe Trek KG is a mountain-safety platform for hikers in Kyrgyzstan, built for the SMARTNOMAD hackathon. A hiker
+registers a route and an expected return time. If they do not come back, the system escalates automatically in three
+levels: the hiker → their emergency contact (Telegram) → a 3D rescue dashboard.
 
-> ⚠️ **DEMO.** Панель спасателей **не подключена к официальным экстренным службам**. Маршруты — приблизительные
-> наброски (`DEMO ROUTE — NOT FOR REAL NAVIGATION`), а не проверенные GPX-треки. В экстренной ситуации звоните **112**.
+The project has two parts:
 
-## Этап 1 — что сделано
+| Part | Folder | Stack |
+|---|---|---|
+| **Backend + rescue dashboard** (Stage 1) | [`backend/`](backend/) | FastAPI, SQLAlchemy (SQLite / PostgreSQL), APScheduler, MapLibre GL JS |
+| **Mobile app** (Stage 2) | [`mobile_app/`](mobile_app/) | Flutter (Android first, iOS-ready), Riverpod, GoRouter, Dio, sqflite, MapLibre GL JS in a WebView |
 
-| Итерация | Содержание |
+> ⚠️ **DEMO.** The rescue dashboard is **not connected to official emergency services**. Routes are approximate
+> sketches (`DEMO ROUTE — NOT FOR REAL NAVIGATION`), not verified GPX tracks. In a real emergency call **112**.
+
+## Documentation
+
+| Document | What it covers |
 |---|---|
-| 1. Foundation | FastAPI-монорепозиторий, модели SQLAlchemy (SQLite/PostgreSQL), сидирование 4 маршрутов на `ky`/`ru`/`en`, `GET /health`, JWT-авторизация, API маршрутов |
-| 2. Safety Engine | Жизненный цикл похода, офлайн-очередь `POST /api/sync` (идемпотентность), APScheduler (UTC), эскалация 1→2→3 без дублей, Telegram + `DEMO MODE`, публичная страница `/trip/{token}`, демо-режим с ускорением времени |
-| 3. Rescue Dashboard | `/rescue` с паролем, полноэкранная 3D-карта MapLibre (Esri Imagery + AWS Terrarium DEM, `pitch: 60`), статистика, фильтры, автообновление, карточка тревоги, `Acknowledge` + перелёт камеры |
-| 4. AI & Safety | Open-Meteo + офлайн-расчёт восхода/заката, детерминированная оценка риска, AI-чат и подбор маршрута (Claude с tool calling + Rule-Based fallback), переводчик `ky`/`ru`/`en`, офлайн-пакеты |
+| [`docs/DEMO_GUIDE.md`](docs/DEMO_GUIDE.md) | Step-by-step demo script for the jury (app + dashboard) |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Mobile app architecture, data flow, offline queue, how to add a language |
+| [`docs/OFFLINE_MAPS.md`](docs/OFFLINE_MAPS.md) | Offline 3D maps: tile sources, licensing, loopback server, 2D fallback |
+| [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) | Honest status of every module: done, partial, not verified |
 
-Тесты: **44 pytest-теста** (SQLite и PostgreSQL 16), `ruff` — без замечаний.
+## Mobile app (Stage 2)
 
-## Быстрый старт
+### Features
+
+- **Onboarding in 3 languages** — Kyrgyz / Russian / English chosen on the very first screen. Profile: name, phone,
+  country, age, mountain experience, fitness, days in Kyrgyzstan, gear (tent, first-aid kit, warm clothes, power bank),
+  emergency contact, Telegram bot linking and an optional medical card.
+- **Responsible Tourist Pledge** — required before the first trip; grants the badge
+  *Responsible Traveler — Kyrgyzstan*.
+- **Bottom navigation:** Home · Explore · Map · AI Assistant · Profile.
+- **AI Assistant** — chat via `POST /api/ai/chat`. A recommended route comes back as a card with a colour risk level,
+  Open-Meteo weather, sunset time, an elevation profile (fl_chart), a gear checklist and **Confirm route**.
+  A rule-based offline answer is used when there is no network.
+- **AI Translator** — `POST /api/ai/translate` with text-to-speech (flutter_tts), plus an **offline phrasebook**
+  (29 verified phrases in ky / ru / en, emergency phrases first).
+- **3D map** — MapLibre GL JS bundled in `assets/maplibre/` (no CDN), Esri World Imagery + AWS Terrarium DEM
+  (`raster-dem`, `setTerrain`) + Carto labels. Route colours: **blue** planned, **green** walked, **red** dangerous
+  sections. Markers for start, finish, water, camp and danger. Blue GPS dot with accuracy circle. Buttons: my location,
+  follow me, 2D/3D, compass reset, fullscreen. Elevation chart under the map: tap a point and the camera flies there.
+  Off-trail warning above 120 m.
+- **Offline maps** — download manager (route bbox + 2 / 3 / 5 km buffer, zoom 11–14) with progress in MB and %,
+  pause / resume / delete. Downloads DEM tiles (satellite imagery only if you opt in), GeoJSON, weather and the
+  phrasebook. A loopback HTTP server on `127.0.0.1` serves the map and tiles, so the **3D map works in airplane
+  mode**. Devices without WebGL get a 2D fallback.
+- **Offline action queue** — Start Trip, I Returned, Extend Trip, SOS, GPS updates and check-ins are written to
+  sqflite with an `idempotency_key` and sent to `POST /api/sync` with exponential backoff. Every action shows
+  **Saved Offline → Pending Sync → Delivered**.
+- **Active trip** — big countdown, altitude, remaining distance, GPS and network status, **I Returned**,
+  **Extend Trip** and a big red **SOS** button with confirmation. Offline SOS is queued *and* an SMS fallback opens
+  with `SAFETREK SOS`, Trip ID, LAT, LON, altitude, accuracy and time. **Share Live Trip** shares `/trip/{share_token}`.
+- **Demo Mode** (Profile) — `DEMO GPS — SIMULATED LOCATION` walks the trail and can simulate leaving it; a button calls
+  `POST /api/demo/simulate-overdue` to show the full escalation on the rescue dashboard.
+- **Design** — light and dark themes plus a high-contrast mode for reading in direct sunlight; large touch targets for
+  one-handed use. Palette: Primary `#12372A`, Secondary `#2D6A4F`, Accent `#38BDF8`, Background `#F5F7F5`,
+  Dark `#101820`, Success `#22C55E`, Warning `#F59E0B`, Emergency `#DC2626`.
+
+### Build and run
+
+Requirements: Flutter **3.50.2** (stable) / Dart 3.14, JDK 21 (for Gradle), Android SDK 37.
+
+```bash
+cd mobile_app
+flutter pub get
+flutter gen-l10n
+flutter analyze
+flutter test
+```
+
+Run against the backend on your computer from the Android emulator (`10.0.2.2` is the host machine):
+
+```bash
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
+```
+
+Release APK:
+
+```bash
+flutter build apk --release --dart-define=API_BASE_URL=http://10.0.2.2:8000
+```
+
+The server URL can also be changed at runtime in **Profile → Server**. Without any server the app still works:
+routes come from a bundled seed, the AI assistant falls back to offline rules, and every safety action is queued.
+
+### APK from CI
+
+[`.github/workflows/flutter_apk.yml`](.github/workflows/flutter_apk.yml) runs on every pull request (and push to `main`)
+that touches `mobile_app/`: Flutter setup → `pub get` → `gen-l10n` → `analyze` → `test` → `build apk --release` and uploads the
+artifact **`SafeTrekKG-release.apk`** (with its SHA-256). Download it from the workflow run's *Artifacts* section.
+Run the workflow manually (*Run workflow*) to bake a different `API_BASE_URL` into the APK.
+
+The release APK is signed with the debug key unless `mobile_app/android/key.properties` exists (never committed).
+
+## Backend (Stage 1)
+
+| Iteration | Content |
+|---|---|
+| 1. Foundation | FastAPI monorepo, SQLAlchemy models (SQLite / PostgreSQL), 4 seeded routes in `ky` / `ru` / `en`, `GET /health`, JWT auth, routes API |
+| 2. Safety Engine | Trip lifecycle, offline queue `POST /api/sync` (idempotent), APScheduler (UTC), escalation 1→2→3 without duplicates, Telegram + `DEMO MODE`, public page `/trip/{token}`, demo mode with accelerated time |
+| 3. Rescue Dashboard | Password-protected `/rescue`, full-screen 3D MapLibre map (Esri Imagery + AWS Terrarium DEM, `pitch: 60`), statistics, filters, auto refresh, alert card, `Acknowledge` + camera fly-to |
+| 4. AI & Safety | Open-Meteo + offline sunrise/sunset, deterministic risk assessment, AI chat and route recommendation (Claude tool calling + rule-based fallback), `ky` / `ru` / `en` translator, offline packages |
+
+Tests: **44 pytest tests** (SQLite and PostgreSQL 16), `ruff` clean.
+
+### Quick start
 
 ```bash
 cd backend
 pip install -r requirements.txt
-cp .env.example .env        # все секреты необязательны: без них приложение работает в DEMO MODE
-uvicorn app.main:app --reload
+cp .env.example .env        # every secret is optional: without them the app runs in DEMO MODE
+uvicorn app.main:app --reload --host 0.0.0.0
 ```
 
-- API и Swagger: http://localhost:8000/docs
-- Панель спасателей: http://localhost:8000/rescue (пароль — `RESCUE_PASSWORD`; при пустом значении вне production — `rescue-demo`)
-- Тесты: `cd backend && pytest` (на PostgreSQL: `TEST_DATABASE_URL=postgresql://user:pw@localhost/db pytest`)
+- API and Swagger: http://localhost:8000/docs
+- Rescue dashboard: http://localhost:8000/rescue (password `RESCUE_PASSWORD`; outside production an empty value means `rescue-demo`)
+- Tests: `cd backend && pytest` (PostgreSQL: `TEST_DATABASE_URL=postgresql://user:pw@localhost/db pytest`)
 
-### Демо-сценарий для защиты (≈3 минуты)
-
-1. Откройте `/rescue`, войдите.
-2. Нажмите **▶ Simulate overdue (demo)** (или `POST /api/demo/simulate-overdue`). Создаётся изолированный демо-поход
-   (`is_demo=true`) с треком, который «обрывается» на маршруте.
-3. Время демо-походов ускорено (`DEMO_TIME_SCALE=60`: 1 час = 1 минута, проверка каждые 5 с):
-   ~0 с — уровень 1 (жёлтый), ~30 с — уровень 2 (оранжевый, «Telegram» близкому), ~60 с — уровень 3 (красный, панель).
-4. Камера сама перелетает к новой тревоге 3-го уровня; нажмите **Acknowledge**.
-5. «Отправленные» сообщения — `GET /api/demo/notifications`; очистка — **Reset demo** (`POST /api/demo/reset`).
-
-## Как работает эскалация
+### How escalation works
 
 ```
-expected_return_time + OVERDUE_GRACE_MINUTES → Уровень 1: уведомление туристу (in-app + Telegram)  [overdue_user]
-                     + LEVEL2_DELAY_MINUTES (30) → Уровень 2: Telegram близкому с координатами и ссылкой [overdue_contact]
-                     + LEVEL3_DELAY_MINUTES (30) → Уровень 3: Rescue Dashboard + Telegram-канал спасателей [alert_rescue]
+expected_return_time + OVERDUE_GRACE_MINUTES → Level 1: notify the hiker (in-app + Telegram)          [overdue_user]
+                     + LEVEL2_DELAY_MINUTES (30) → Level 2: Telegram to the contact with coordinates [overdue_contact]
+                     + LEVEL3_DELAY_MINUTES (30) → Level 3: rescue dashboard + rescuers' Telegram    [alert_rescue]
 ```
 
-- Задание APScheduler `safety_check` (каждые `SCHEDULER_INTERVAL_SECONDS`, UTC) и `demo_tick` (только демо-походы).
-- Тревоги не дублируются (одна открытая тревога на поход/уровень), пропущенные уровни догоняются по порядку.
-- `return` закрывает все тревоги и сообщает близкому и спасателям «отбой»; `extend` отменяет просрочку, но **не SOS**.
-- `SOS` — сразу уровень 3; повторные нажатия обновляют координаты той же тревоги.
-- Без `TELEGRAM_BOT_TOKEN` ничего не отправляется: сообщения сохраняются в таблице `notifications` со статусом `demo_logged`.
-- Привязка Telegram: `GET /api/telegram/link` выдаёт ссылки `t.me/<bot>?start=c_…` (для близкого) и `?start=u_…`
-  (для себя); бот получает `/start <код>` через `POST /api/telegram/webhook` или polling (`TELEGRAM_POLLING=true`).
+- APScheduler jobs `safety_check` (every `SCHEDULER_INTERVAL_SECONDS`, UTC) and `demo_tick` (demo trips only).
+- Alerts are never duplicated (one open alert per trip and level); skipped levels catch up in order.
+- `return` closes all alerts and tells the contact and rescuers to stand down; `extend` cancels overdue state but **not SOS**.
+- `SOS` jumps straight to level 3; repeated presses update the coordinates of the same alert.
+- Without `TELEGRAM_BOT_TOKEN` nothing is sent: messages are stored in `notifications` with status `demo_logged`.
+- Telegram linking: `GET /api/telegram/link` returns `t.me/<bot>?start=c_…` (contact) and `?start=u_…` (self).
 
-## Офлайн-синхронизация
+### Offline sync
 
-Мобильное приложение копит действия без связи и отправляет пачкой в `POST /api/sync`:
+The mobile app queues actions while offline and sends them in batches to `POST /api/sync`:
 
 ```json
 {"items": [{"idempotency_key": "uuid-1", "type": "location", "trip_id": 7,
             "payload": {"lat": 42.55, "lon": 74.49, "recorded_at": "2026-12-10T08:00:00Z"}}]}
 ```
 
-Типы: `location`, `location_batch`, `check_in`, `sos`, `start`, `return`, `extend`, `cancel`. Каждый ключ
-применяется ровно один раз (`applied` / `duplicate` / `rejected`); точки, пришедшие не по порядку, не сдвигают
-«последнюю известную позицию» назад.
+Types: `location`, `location_batch`, `check_in`, `sos`, `start`, `return`, `extend`, `cancel`. Each key is applied
+exactly once (`applied` / `duplicate` / `rejected`); out-of-order points never move the last known position backwards.
 
-## AI и безопасность
+### AI and safety
 
-- `POST /api/risk/assessment` — детерминированные правила, уровни **Low / Moderate / High / Not Recommended**
-  (зелёный / жёлтый / оранжевый / красный) с причинами и советами на выбранном языке. Жёсткие правила: новичок без
-  акклиматизации (< 3 дней) выше 3000 м, новичок на сложном маршруте, быстрый набор > 3500 м, ночёвка без снаряжения,
-  гроза / ветер ≥ 70 км/ч → `not_recommended`.
-- `POST /api/ai/chat`, `POST /api/routes/recommend` — при заданном `LLM_API_KEY` используется Claude (`LLM_MODEL`,
-  по умолчанию `claude-opus-5-5`) с tool calling (`list_routes`, `get_route_details`, `assess_risk`, `get_weather`,
-  `recommend_routes`, `translate_phrase`) и включёнными серверными fallback-моделями при отказе. Без ключа
-  или при любой ошибке работает **Rule-Based Recommendation Engine**, вызывающий те же инструменты.
-- `POST /api/ai/translate` — офлайн-разговорник (29 фраз); для экстренных фраз всегда возвращаются и кыргызский,
-  и русский вариант (`both_local`). Частичный машинный перевод экстренного сообщения не выдаётся — вместо него
-  ближайшая проверенная фраза.
-- `GET /api/weather` — Open-Meteo (без ключа) с кешем; без сети — климатическая оценка с поправкой на высоту и
-  астрономический расчёт восхода/заката (помечено `offline_estimate`).
-- `GET /api/offline/packages[/{route_id}]` — манифест тайлов (z10–14, спутник + рельеф + подписи), GeoJSON,
-  профиль высот, точки воды/ночёвки/опасности, зоны без связи, погода, восход/закат на 7 дней, разговорник, номера 112/101/102/103.
+- `POST /api/risk/assessment` — deterministic rules, levels **Low / Moderate / High / Not Recommended**
+  (green / yellow / orange / red) with reasons and advice in the chosen language.
+- `POST /api/ai/chat`, `POST /api/routes/recommend` — with `LLM_API_KEY` set, Claude with tool calling; without a key,
+  or on any error, the **rule-based recommendation engine** calls the same tools.
+- `POST /api/ai/translate` — offline phrasebook (29 phrases); emergency phrases always come back in both Kyrgyz and
+  Russian. A partial machine translation of an emergency message is never returned.
+- `GET /api/weather` — Open-Meteo (no key) with a cache; offline it falls back to a climate estimate and an
+  astronomical sunrise/sunset (`offline_estimate`).
+- `GET /api/offline/packages[/{route_id}]` — tile manifest, GeoJSON, elevation profile, water/camp/danger points,
+  no-signal zones, weather, 7 days of sunrise/sunset, phrasebook, emergency numbers 112/101/102/103.
 
-## Приватность
+### Privacy
 
-Публичная страница `/trip/{share_token}` показывает только имя, маршрут, статус, таймер и последнюю позицию со временем
-получения — без телефонов, медкарты и контактов. Медицинская информация видна только в защищённой паролем панели спасателей.
+The public page `/trip/{share_token}` shows only the name, route, status, timer and the last position with its time —
+no phone numbers, medical card or contacts. Medical information is visible only on the password-protected rescue
+dashboard. On the phone the access token is kept in the platform secure storage.
 
-## Структура
+## Repository layout
 
 ```
-backend/
-  app/
-    api/         # роутеры: auth, routes, trips+sync, demo, telegram, public, rescue, ai, weather/risk/offline
-    models/      # User, Route, Trip, LocationUpdate, Alert, Notification, OfflinePackage, SyncOperation
-    schemas/     # Pydantic-схемы (UTC-даты с "Z")
-    services/    # safety_engine, trips, sync, telegram, demo, weather, sun, risk, recommend, offline
-    ai/          # llm (Claude tool calling), rule_engine, tools, translator, phrasebook
-    security/    # PBKDF2-пароли, JWT, сессия панели спасателей
-    scheduler/   # APScheduler
-    templates/   # rescue.html, rescue_login.html, trip_public.html (Tailwind CDN + MapLibre GL)
-    static/      # map3d.js — общая 3D-карта
-  seed/          # 4 маршрута (ky/ru/en)
-  tests/         # pytest
-render.yaml, backend/Dockerfile, .github/workflows/backend.yml
+backend/                 FastAPI app, seed routes, pytest suite, Dockerfile
+mobile_app/              Flutter app (see docs/ARCHITECTURE.md)
+  lib/core|data|services|state|features|widgets
+  lib/l10n/app_{ky,ru,en}.arb
+  assets/maplibre/       vendored MapLibre GL JS + map.html + bridge.js
+  assets/data/           bundled routes seed + phrasebook
+  test/                  unit + widget tests
+docs/                    demo guide, architecture, offline maps, project status
+.github/workflows/       backend.yml, flutter_apk.yml
+render.yaml              Render deployment (web service + PostgreSQL)
 ```
 
-## Деплой
+## Deployment
 
-- **Render**: `render.yaml` (web-сервис + PostgreSQL). Задайте `RESCUE_PASSWORD`, `PUBLIC_BASE_URL`, при желании
-  `TELEGRAM_*` и `LLM_API_KEY`. Запускайте **один** воркер — планировщик работает внутри процесса.
-- **Docker**: `docker build -t safetrek backend && docker run -p 8000:8000 -e RESCUE_PASSWORD=... safetrek`.
+- **Render:** `render.yaml` (web service + PostgreSQL). Set `RESCUE_PASSWORD`, `PUBLIC_BASE_URL`, optionally
+  `TELEGRAM_*` and `LLM_API_KEY`. Run a **single** worker: the scheduler runs in-process.
+- **Docker:** `docker build -t safetrek backend && docker run -p 8000:8000 -e RESCUE_PASSWORD=... safetrek`.
 
-## Атрибуция
+## Attribution
 
 Imagery © Esri, Maxar, Earthstar Geographics · Terrain: Mapzen / AWS Open Data · © OpenStreetMap contributors © CARTO ·
-Weather data by Open-Meteo.com (CC BY 4.0) · MapLibre GL JS (BSD-3) · Tailwind CSS (MIT).
+Weather data by Open-Meteo.com (CC BY 4.0) · MapLibre GL JS (BSD-3-Clause) · Tailwind CSS (MIT).
