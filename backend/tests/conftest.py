@@ -70,3 +70,20 @@ def register(client, phone="+996700000001", **extra) -> dict:
 def auth(client):
     data = register(client)
     return {"Authorization": f"Bearer {data['access_token']}"}, data["user"]
+
+
+def make_trip(client, headers, route_id=1, hours=6, start_now=True, **extra) -> dict:
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    body = {
+        "route_id": route_id,
+        "group_size": 2,
+        "group_members": [{"name": "Friend"}],
+        "expected_return_time": (now + timedelta(hours=hours)).isoformat(),
+        "start_now": start_now,
+    }
+    body.update(extra)
+    r = client.post("/api/trips", json=body, headers=headers)
+    assert r.status_code == 201, r.text
+    return r.json()

@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     # 12  => 5 real seconds == 1 simulated minute ("1 minute = 5 seconds")
     demo_time_scale: float = 60.0
     demo_tick_seconds: int = 5
+    # Demo trips only log notifications. Set true to really deliver demo alerts to linked
+    # Telegram chats / your own rescue test channel during a live presentation.
+    demo_send_telegram: bool = False
 
     # --- telegram ---
     telegram_bot_token: str = ""
