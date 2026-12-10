@@ -23,4 +23,4 @@ class LocationUpdate(Base):
     recorded_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     received_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
-    trip: Mapped["Trip"] = relationship(back_populates="locations")  # noqa: F821
+    trip: Mapped[Trip] = relationship(back_populates="locations")  # noqa: F821

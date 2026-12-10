@@ -32,7 +32,7 @@ def _circle(lat: float, lon: float, radius_km: float, n: int = 16) -> list[list[
 def _densify(vertices: list[tuple], step_km: float = 0.25) -> list[tuple[float, float, float]]:
     """Linear interpolation between key vertices -> smoother line and profile."""
     out: list[tuple[float, float, float]] = []
-    for (la1, lo1, al1, *_), (la2, lo2, al2, *_) in zip(vertices, vertices[1:]):
+    for (la1, lo1, al1, *_), (la2, lo2, al2, *_) in zip(vertices, vertices[1:], strict=False):
         d = haversine_km(la1, lo1, la2, lo2)
         n = max(1, int(d / step_km))
         for i in range(n):

@@ -80,6 +80,10 @@ def _estimate(lat: float, lon: float, elevation: float | None, days: int) -> dic
     }
 
 
+def _local_to_utc(s: str | None) -> str | None:
+    return iso_utc(datetime.fromisoformat(s).replace(tzinfo=KG_TZ)) if s else None
+
+
 def _parse(raw: dict, lat: float, lon: float, elevation: float | None) -> dict:
     cur = raw.get("current", {})
     d = raw.get("daily", {})
@@ -90,7 +94,6 @@ def _parse(raw: dict, lat: float, lon: float, elevation: float | None) -> dict:
             return arr[_i] if _i < len(arr) else None
 
         sr, ss = g("sunrise"), g("sunset")
-        to_utc = (lambda s: iso_utc(datetime.fromisoformat(s).replace(tzinfo=KG_TZ)) if s else None)
         daily.append({
             "date": day, "temp_max_c": g("temperature_2m_max"), "temp_min_c": g("temperature_2m_min"),
             "precipitation_sum_mm": g("precipitation_sum"),
@@ -98,7 +101,7 @@ def _parse(raw: dict, lat: float, lon: float, elevation: float | None) -> dict:
             "wind_speed_max_kmh": g("wind_speed_10m_max"), "wind_gusts_max_kmh": g("wind_gusts_10m_max"),
             "weather_code": g("weather_code"), "description": describe(g("weather_code")),
             "sunrise_local": sr[11:16] if sr else None, "sunset_local": ss[11:16] if ss else None,
-            "sunrise_utc": to_utc(sr), "sunset_utc": to_utc(ss),
+            "sunrise_utc": _local_to_utc(sr), "sunset_utc": _local_to_utc(ss),
         })
     return {
         "source": "open-meteo",

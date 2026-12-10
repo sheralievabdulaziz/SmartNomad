@@ -74,3 +74,18 @@ def test_rescue_overview_stats_and_acknowledge(client, auth):
     assert len(routes) == 4 and all(len(r["line"]) > 5 for r in routes)
     detail = client.get(f"/api/rescue/trips/{sim['id']}").json()
     assert len(detail["all_alerts"]) == 3
+
+
+def test_empty_or_missing_password_never_grants_access(client, monkeypatch):
+    from app.config import get_settings
+
+    s = get_settings()
+    assert client.post("/rescue/login", data={"password": ""}).status_code in (401, 422)
+    monkeypatch.setattr(s, "rescue_password", "")
+    monkeypatch.setattr(s, "environment", "production")
+    assert s.effective_rescue_password is None
+    assert login(client, "").status_code in (401, 422)
+    assert login(client, "rescue-demo").status_code == 401
+    assert client.get("/api/rescue/overview", headers={"X-Rescue-Password": ""}).status_code == 401
+    monkeypatch.setattr(s, "jwt_secret", "")
+    assert s.effective_jwt_secret not in ("", "dev-only-insecure-secret-change-me-in-production")

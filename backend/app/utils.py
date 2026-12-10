@@ -3,26 +3,26 @@ from __future__ import annotations
 
 import math
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 def utcnow() -> datetime:
     """Naive UTC datetime — the only representation stored in the database."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def to_utc_naive(dt: datetime | None) -> datetime | None:
     if dt is None:
         return None
     if dt.tzinfo is not None:
-        dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+        dt = dt.astimezone(UTC).replace(tzinfo=None)
     return dt
 
 
 def iso_utc(dt: datetime | None) -> str | None:
     if dt is None:
         return None
-    return to_utc_naive(dt).replace(tzinfo=timezone.utc).isoformat().replace("+00:00", "Z")
+    return to_utc_naive(dt).replace(tzinfo=UTC).isoformat().replace("+00:00", "Z")
 
 
 def new_token(nbytes: int = 16) -> str:

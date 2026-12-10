@@ -38,4 +38,4 @@ class Alert(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     resolution: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
-    trip: Mapped["Trip"] = relationship(back_populates="alerts")  # noqa: F821
+    trip: Mapped[Trip] = relationship(back_populates="alerts")  # noqa: F821

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 
 KG_TZ = timezone(timedelta(hours=6), "Asia/Bishkek")  # Kyrgyzstan: UTC+6, no DST
 
@@ -22,7 +22,7 @@ def _sun_event(d: date, lat: float, lon: float, rising: bool, elevation_m: float
         return None  # polar day/night
     ha = math.degrees(math.acos(cos_ha))
     minutes = 720 - 4 * (lon + (ha if rising else -ha)) - eqtime
-    return (datetime(d.year, d.month, d.day, tzinfo=timezone.utc) + timedelta(minutes=minutes)).replace(microsecond=0)
+    return (datetime(d.year, d.month, d.day, tzinfo=UTC) + timedelta(minutes=minutes)).replace(microsecond=0)
 
 
 def sun_times(lat: float, lon: float, d: date, elevation_m: float = 0.0) -> dict:

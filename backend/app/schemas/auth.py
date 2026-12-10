@@ -56,7 +56,7 @@ class UserOut(UserBase):
     created_at: UTCDateTime
 
     @classmethod
-    def from_user(cls, user) -> "UserOut":
+    def from_user(cls, user) -> UserOut:
         out = cls.model_validate(user)
         out.emergency_contact_telegram_linked = bool(user.emergency_contact_telegram_chat_id)
         out.telegram_linked = bool(user.telegram_chat_id)

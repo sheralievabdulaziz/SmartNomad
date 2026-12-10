@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import os
 
+# Set TEST_DATABASE_URL (e.g. postgresql://user:pw@localhost/db) to run the suite on PostgreSQL.
+TEST_DB = os.environ.get("TEST_DATABASE_URL", "sqlite://")
 os.environ.update(
     {
-        "DATABASE_URL": "sqlite://",
+        "DATABASE_URL": TEST_DB,
         "SCHEDULER_ENABLED": "false",
         "TELEGRAM_BOT_TOKEN": "",
         "TELEGRAM_RESCUE_CHAT_ID": "",
@@ -16,6 +18,8 @@ os.environ.update(
         "PUBLIC_BASE_URL": "http://testserver",
     }
 )
+
+from datetime import UTC  # noqa: E402
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -29,6 +33,12 @@ get_settings.cache_clear()
 def client():
     from app.main import app
 
+    if not TEST_DB.startswith("sqlite"):
+        # persistent server DB: start every test from an empty schema
+        from app import models  # noqa: F401
+        from app.database import Base, init_engine
+
+        Base.metadata.drop_all(bind=init_engine(get_settings().sqlalchemy_url))
     with TestClient(app) as c:
         yield c
 
@@ -73,9 +83,9 @@ def auth(client):
 
 
 def make_trip(client, headers, route_id=1, hours=6, start_now=True, **extra) -> dict:
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     body = {
         "route_id": route_id,
         "group_size": 2,

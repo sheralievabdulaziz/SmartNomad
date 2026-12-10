@@ -5,10 +5,13 @@ DEMO configuration; nothing secret is ever committed to the repository.
 """
 from __future__ import annotations
 
+import secrets
 from functools import lru_cache
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_EPHEMERAL_SECRET = secrets.token_urlsafe(48)
 
 
 class Settings(BaseSettings):
@@ -22,12 +25,12 @@ class Settings(BaseSettings):
     seed_on_startup: bool = True
 
     # --- auth ---
-    jwt_secret: str = "dev-only-insecure-secret-change-me-in-production"
+    jwt_secret: str = ""
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 60 * 24 * 7
 
     # --- rescue dashboard ---
-    rescue_password: str = "rescue-demo"
+    rescue_password: str = ""
     rescue_session_hours: int = 12
 
     # --- scheduler / safety engine (all times are UTC) ---
@@ -67,6 +70,26 @@ class Settings(BaseSettings):
     weather_cache_minutes: int = 30
 
     cors_origins: list[str] = Field(default_factory=lambda: ["*"])
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment.lower() in ("production", "prod")
+
+    @property
+    def effective_jwt_secret(self) -> str:
+        if self.jwt_secret.strip():
+            return self.jwt_secret
+        if self.is_production:
+            # never sign tokens with a public default; tokens die on restart until JWT_SECRET is set
+            return _EPHEMERAL_SECRET
+        return "dev-only-insecure-secret-change-me-in-production"
+
+    @property
+    def effective_rescue_password(self) -> str | None:
+        """None => dashboard login disabled (production without RESCUE_PASSWORD)."""
+        if self.rescue_password.strip():
+            return self.rescue_password
+        return None if self.is_production else "rescue-demo"
 
     @property
     def telegram_enabled(self) -> bool:

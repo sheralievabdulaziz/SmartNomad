@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from pydantic import BaseModel, Field
 
 from app.schemas.common import Difficulty, ExperienceLevel, FitnessLevel, Lang, UTCDateTime
-from app.services.sun import KG_TZ, sun_times
+from app.services.sun import sun_times
 
 LEVELS = ["low", "moderate", "high", "not_recommended"]
 COLORS = {"low": "#22c55e", "moderate": "#eab308", "high": "#f97316", "not_recommended": "#ef4444"}

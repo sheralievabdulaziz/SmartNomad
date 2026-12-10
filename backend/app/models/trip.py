@@ -47,11 +47,11 @@ class Trip(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
-    user: Mapped["User"] = relationship(back_populates="trips")  # noqa: F821
-    route: Mapped["Route"] = relationship()  # noqa: F821
-    locations: Mapped[list["LocationUpdate"]] = relationship(  # noqa: F821
+    user: Mapped[User] = relationship(back_populates="trips")  # noqa: F821
+    route: Mapped[Route] = relationship()  # noqa: F821
+    locations: Mapped[list[LocationUpdate]] = relationship(  # noqa: F821
         back_populates="trip", cascade="all, delete-orphan", order_by="LocationUpdate.recorded_at"
     )
-    alerts: Mapped[list["Alert"]] = relationship(  # noqa: F821
+    alerts: Mapped[list[Alert]] = relationship(  # noqa: F821
         back_populates="trip", cascade="all, delete-orphan", order_by="Alert.created_at"
     )

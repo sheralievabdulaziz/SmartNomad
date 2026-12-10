@@ -35,4 +35,4 @@ class User(Base):
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
-    trips: Mapped[list["Trip"]] = relationship(back_populates="user", cascade="all, delete-orphan")  # noqa: F821
+    trips: Mapped[list[Trip]] = relationship(back_populates="user", cascade="all, delete-orphan")  # noqa: F821

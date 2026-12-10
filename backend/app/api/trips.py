@@ -7,7 +7,15 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Notification, User
 from app.schemas.trip import (
-    CheckInIn, ExtendIn, LocationBatchIn, LocationIn, SOSIn, SyncRequest, SyncResponse, TripCreate, TripOut,
+    CheckInIn,
+    ExtendIn,
+    LocationBatchIn,
+    LocationIn,
+    SOSIn,
+    SyncRequest,
+    SyncResponse,
+    TripCreate,
+    TripOut,
 )
 from app.security.deps import get_current_user
 from app.services import sync as sync_service

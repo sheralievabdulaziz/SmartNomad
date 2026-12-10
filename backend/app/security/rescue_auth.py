@@ -14,11 +14,16 @@ COOKIE_NAME = "rescue_session"
 def _serializer() -> URLSafeTimedSerializer:
     s = get_settings()
     # Bind the session to the current password: changing RESCUE_PASSWORD logs everyone out.
-    return URLSafeTimedSerializer(s.jwt_secret + "|" + s.rescue_password, salt="rescue-dashboard")
+    return URLSafeTimedSerializer(
+        s.effective_jwt_secret + "|" + (s.effective_rescue_password or ""), salt="rescue-dashboard"
+    )
 
 
-def check_password(password: str) -> bool:
-    return hmac.compare_digest(password.encode(), get_settings().rescue_password.encode())
+def check_password(password: str | None) -> bool:
+    expected = get_settings().effective_rescue_password
+    if not expected or not password:
+        return False  # empty passwords never grant access
+    return hmac.compare_digest(password.encode(), expected.encode())
 
 
 def make_session(rescuer_name: str) -> str:
@@ -26,7 +31,7 @@ def make_session(rescuer_name: str) -> str:
 
 
 def read_session(token: str | None) -> dict | None:
-    if not token:
+    if not token or not get_settings().effective_rescue_password:
         return None
     try:
         return _serializer().loads(token, max_age=get_settings().rescue_session_hours * 3600)
