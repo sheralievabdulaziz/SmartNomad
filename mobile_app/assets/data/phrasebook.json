@@ -1,0 +1,238 @@
+{
+ "version": 1,
+ "source": "backend/app/ai/phrasebook.py",
+ "phrases": [
+  {
+   "id": "help",
+   "category": "emergency",
+   "important": true,
+   "ky": "Жардам бериңиздер!",
+   "ru": "Помогите!",
+   "en": "Help!"
+  },
+  {
+   "id": "call_rescue",
+   "category": "emergency",
+   "important": true,
+   "ky": "Куткаруучуларды чакырыңыз!",
+   "ru": "Вызовите спасателей!",
+   "en": "Call the rescue service!"
+  },
+  {
+   "id": "call_ambulance",
+   "category": "emergency",
+   "important": true,
+   "ky": "Тез жардам чакырыңыз!",
+   "ru": "Вызовите скорую помощь!",
+   "en": "Call an ambulance!"
+  },
+  {
+   "id": "need_doctor",
+   "category": "emergency",
+   "important": true,
+   "ky": "Мага дарыгер керек.",
+   "ru": "Мне нужен врач.",
+   "en": "I need a doctor."
+  },
+  {
+   "id": "injured",
+   "category": "emergency",
+   "important": true,
+   "ky": "Мен жаракат алдым.",
+   "ru": "Я травмирован.",
+   "en": "I am injured."
+  },
+  {
+   "id": "friend_help",
+   "category": "emergency",
+   "important": true,
+   "ky": "Досума жардам керек.",
+   "ru": "Моему другу нужна помощь.",
+   "en": "My friend needs help."
+  },
+  {
+   "id": "lost",
+   "category": "emergency",
+   "important": true,
+   "ky": "Мен адашып калдым.",
+   "ru": "Я заблудился.",
+   "en": "I am lost."
+  },
+  {
+   "id": "altitude_sickness",
+   "category": "emergency",
+   "important": true,
+   "ky": "Мени тоо оорусу кармады.",
+   "ru": "У меня горная болезнь.",
+   "en": "I have altitude sickness."
+  },
+  {
+   "id": "cold",
+   "category": "emergency",
+   "important": true,
+   "ky": "Мен абдан үшүп жатам.",
+   "ru": "Мне очень холодно.",
+   "en": "I am very cold."
+  },
+  {
+   "id": "call_police",
+   "category": "emergency",
+   "important": true,
+   "ky": "Милицияны чакырыңыз!",
+   "ru": "Вызовите полицию!",
+   "en": "Call the police!"
+  },
+  {
+   "id": "allergy",
+   "category": "emergency",
+   "important": true,
+   "ky": "Менде аллергия бар.",
+   "ru": "У меня аллергия.",
+   "en": "I have an allergy."
+  },
+  {
+   "id": "emergency_number",
+   "category": "emergency",
+   "important": true,
+   "ky": "Өзгөчө кырдаал номери — 112.",
+   "ru": "Номер экстренной службы — 112.",
+   "en": "The emergency number is 112."
+  },
+  {
+   "id": "where_trail",
+   "category": "navigation",
+   "important": false,
+   "ky": "Жол кайда?",
+   "ru": "Где тропа?",
+   "en": "Where is the trail?"
+  },
+  {
+   "id": "nearest_village",
+   "category": "navigation",
+   "important": false,
+   "ky": "Эң жакын айыл кайда?",
+   "ru": "Где ближайшее село?",
+   "en": "Where is the nearest village?"
+  },
+  {
+   "id": "how_far",
+   "category": "navigation",
+   "important": false,
+   "ky": "Канча алыс?",
+   "ru": "Как далеко?",
+   "en": "How far is it?"
+  },
+  {
+   "id": "road_dangerous",
+   "category": "navigation",
+   "important": false,
+   "ky": "Жол коркунучтуубу?",
+   "ru": "Дорога опасная?",
+   "en": "Is the road dangerous?"
+  },
+  {
+   "id": "signal_here",
+   "category": "navigation",
+   "important": false,
+   "ky": "Бул жерде байланыш барбы?",
+   "ru": "Здесь есть связь?",
+   "en": "Is there mobile signal here?"
+  },
+  {
+   "id": "where_water",
+   "category": "navigation",
+   "important": false,
+   "ky": "Суу кайда?",
+   "ru": "Где вода?",
+   "en": "Where is water?"
+  },
+  {
+   "id": "water_safe",
+   "category": "navigation",
+   "important": false,
+   "ky": "Бул сууну ичсе болобу?",
+   "ru": "Эту воду можно пить?",
+   "en": "Is this water safe to drink?"
+  },
+  {
+   "id": "overnight",
+   "category": "accommodation",
+   "important": false,
+   "ky": "Кайда түнөсөм болот?",
+   "ru": "Где можно переночевать?",
+   "en": "Where can I stay overnight?"
+  },
+  {
+   "id": "tent_here",
+   "category": "accommodation",
+   "important": false,
+   "ky": "Бул жерге чатыр тиксем болобу?",
+   "ru": "Можно здесь поставить палатку?",
+   "en": "Can I put up a tent here?"
+  },
+  {
+   "id": "need_horse",
+   "category": "accommodation",
+   "important": false,
+   "ky": "Мага ат керек.",
+   "ru": "Мне нужна лошадь.",
+   "en": "I need a horse."
+  },
+  {
+   "id": "hold_dog",
+   "category": "accommodation",
+   "important": false,
+   "ky": "Итиңизди кармап туруңузчу.",
+   "ru": "Пожалуйста, придержите собаку.",
+   "en": "Please hold your dog."
+  },
+  {
+   "id": "hello",
+   "category": "basic",
+   "important": false,
+   "ky": "Саламатсызбы!",
+   "ru": "Здравствуйте!",
+   "en": "Hello!"
+  },
+  {
+   "id": "thanks",
+   "category": "basic",
+   "important": false,
+   "ky": "Рахмат!",
+   "ru": "Спасибо!",
+   "en": "Thank you!"
+  },
+  {
+   "id": "yes",
+   "category": "basic",
+   "important": false,
+   "ky": "Ооба",
+   "ru": "Да",
+   "en": "Yes"
+  },
+  {
+   "id": "no",
+   "category": "basic",
+   "important": false,
+   "ky": "Жок",
+   "ru": "Нет",
+   "en": "No"
+  },
+  {
+   "id": "how_much",
+   "category": "basic",
+   "important": false,
+   "ky": "Канча турат?",
+   "ru": "Сколько стоит?",
+   "en": "How much does it cost?"
+  },
+  {
+   "id": "dont_understand",
+   "category": "basic",
+   "important": false,
+   "ky": "Мен түшүнбөйм.",
+   "ru": "Я не понимаю.",
+   "en": "I don't understand."
+  }
+ ]
+}
