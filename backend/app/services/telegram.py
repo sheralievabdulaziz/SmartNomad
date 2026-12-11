@@ -2,7 +2,9 @@
 messages are never sent, they are only stored in the `notifications` table."""
 from __future__ import annotations
 
+import html
 import logging
+import re
 
 import httpx
 
@@ -17,6 +19,27 @@ def is_demo_mode() -> bool:
     return not get_settings().telegram_enabled
 
 
+_URL_RE = re.compile(r"https?://[^\s<>\"']+")
+_TRAILING = ".,;:!?)»”'"
+
+
+def to_html(text: str) -> str:
+    """Plain text -> Telegram HTML with every URL as ONE clickable <a> link.
+
+    Telegram's auto-linking (and Markdown) breaks share tokens that contain `_` or end with `-`, which cut the
+    public trip URL in half. Explicit anchors keep the full https://<host>/trip/<token> clickable."""
+    out: list[str] = []
+    pos = 0
+    for m in _URL_RE.finditer(text):
+        url = m.group(0).rstrip(_TRAILING)
+        end = m.start() + len(url)
+        out.append(html.escape(text[pos:m.start()], quote=False))
+        out.append(f'<a href="{html.escape(url, quote=True)}">{html.escape(url, quote=False)}</a>')
+        pos = end
+    out.append(html.escape(text[pos:], quote=False))
+    return "".join(out)
+
+
 def send_message(chat_id: str | None, text: str) -> tuple[str, str | None]:
     """Returns (status, error)."""
     s = get_settings()
@@ -28,7 +51,8 @@ def send_message(chat_id: str | None, text: str) -> tuple[str, str | None]:
     try:
         r = httpx.post(
             API.format(token=s.telegram_bot_token, method="sendMessage"),
-            json={"chat_id": chat_id, "text": text[:4000], "disable_web_page_preview": True},
+            json={"chat_id": chat_id, "text": to_html(text[:3800]), "parse_mode": "HTML",
+                  "disable_web_page_preview": True},
             timeout=10,
         )
         data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
@@ -55,4 +79,9 @@ def get_updates(offset: int | None) -> list[dict]:
 
 
 def deep_link(code: str) -> str:
-    return f"https://t.me/{get_settings().telegram_bot_username}?start={code}"
+    return f"https://t.me/{get_settings().telegram_bot_username.lstrip('@')}?start={code}"
+
+
+def watch_link(share_token: str) -> str:
+    """Invite for a relative/friend: opening it and pressing Start links their chat to this trip."""
+    return deep_link(f"watch_{share_token}")

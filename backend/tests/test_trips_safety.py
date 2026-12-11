@@ -172,10 +172,11 @@ def test_demo_simulate_overdue_accelerated(client, db):
     assert trip["is_demo"] and trip["status"] == "active" and trip["last_known_location"]
     exp = _expected(db, trip["id"])
     # accelerated: 30 simulated minutes == 30 real seconds when scale=60
+    # (demo trips also carry the route's signal checkpoints; their alerts are typed "checkpoint")
     ev = run_safety_check(db, now=exp + timedelta(seconds=31), demo_only=True)
-    assert [e["level"] for e in ev] == [1, 2]
+    assert [e["level"] for e in ev if e.get("type") != "checkpoint"] == [1, 2]
     ev = run_safety_check(db, now=exp + timedelta(seconds=61), demo_only=True)
-    assert [e["level"] for e in ev] == [3]
+    assert [e["level"] for e in ev if e.get("type") != "checkpoint"] == [3]
     logs = client.get("/api/demo/notifications").json()
     assert logs and all(n["status"] == "demo_logged" for n in logs if n["channel"] == "telegram")
     # isolation: demo trips are not visible to real users, and reset removes only demo data

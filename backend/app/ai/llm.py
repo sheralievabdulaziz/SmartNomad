@@ -85,7 +85,8 @@ class ClaudeEngine:
             text = "".join(getattr(b, "text", "") for b in resp.content if b.type == "text").strip()
             if not text:
                 raise LLMError(f"empty answer (stop_reason={resp.stop_reason})")
-            return {"reply": text, "engine": self.name, "model": getattr(resp, "model", self.model),
+            return {"reply": text, "engine": self.name, "provider": "anthropic",
+                    "model": getattr(resp, "model", self.model),
                     "language": language, "route_id": route_id, "tool_calls": calls}
         raise LLMError("too many tool rounds")
 
@@ -113,25 +114,31 @@ class ClaudeEngine:
             return None
 
 
-_engine: ClaudeEngine | None = None
+_engine = None
 
 
-def get_llm() -> ClaudeEngine | None:
-    """Returns the LLM engine or None when no key is configured (rule-based mode)."""
+def get_llm():
+    """Returns the LLM engine (Claude or Gemini) or None when no key is configured (rule-based mode)."""
     global _engine
     s = get_settings()
-    if not s.llm_enabled or s.llm_provider.lower() != "anthropic":
+    provider = s.effective_llm_provider
+    if not s.llm_enabled or provider not in ("anthropic", "gemini"):
         return None
     if _engine is None:
         try:
-            _engine = ClaudeEngine()
+            if provider == "gemini":
+                from app.ai.gemini import GeminiEngine
+
+                _engine = GeminiEngine()
+            else:
+                _engine = ClaudeEngine()
         except Exception as exc:  # SDK missing / bad config
             log.warning("LLM unavailable: %s", exc)
             return None
     return _engine
 
 
-def set_llm(engine: ClaudeEngine | None) -> None:
+def set_llm(engine) -> None:
     """Test hook."""
     global _engine
     _engine = engine

@@ -33,6 +33,21 @@ def notify_contact(db: Session, trip: Trip, text: str, level: int | None, alert:
     return _telegram(db, trip, trip.user.emergency_contact_telegram_chat_id, "emergency_contact", text, level, alert)
 
 
+def notify_trip_contact(
+    db: Session, trip: Trip, text: str, level: int | None, alert: Alert | None = None
+) -> Notification | None:
+    """The personal emergency contact linked to THIS trip (t.me/<bot>?start=watch_<token> or a typed chat id).
+    Skipped when it is the same chat that already receives the message as the profile contact or rescue channel."""
+    from app.config import get_settings
+
+    chat = trip.emergency_telegram_chat_id
+    if not chat:
+        return None
+    if chat in (trip.user.emergency_contact_telegram_chat_id, get_settings().telegram_rescue_chat_id or None):
+        return None
+    return _telegram(db, trip, chat, "trip_emergency_contact", text, level, alert)
+
+
 def notify_rescue_channel(db: Session, trip: Trip, text: str, level: int | None, alert: Alert | None = None) -> Notification:
     from app.config import get_settings
 

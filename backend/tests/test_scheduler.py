@@ -22,5 +22,5 @@ def test_safety_job_escalates_demo_trip(client, db):
     db.expire_all()
     t = db.get(Trip, trip["id"])
     assert t.status == "alert_rescue"  # 100 simulated minutes late -> all 3 levels
-    assert sorted(a.level for a in t.alerts) == [1, 2, 3]
+    assert sorted(a.level for a in t.alerts if a.type == "overdue") == [1, 2, 3]
     assert t.expected_return_time < t.created_at + timedelta(seconds=5)

@@ -150,6 +150,7 @@ def build_package(db: Session, route: Route) -> dict:
         "elevation_profile": route.elevation_profile,
         "waypoints": route.waypoints,
         "no_signal_zones": route.no_signal_zones,
+        "checkpoints": route.checkpoints or [],
         "tiles": tile_manifest(route),
         "weather": weather,
         "sun": sun,

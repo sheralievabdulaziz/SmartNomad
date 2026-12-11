@@ -73,6 +73,45 @@ TEMPLATES = {
         "ru": "✅ Вы подключены как экстренный контакт для {name}. Safe Trek KG.",
         "en": "✅ You are now linked as the emergency contact for {name}. Safe Trek KG.",
     },
+    "linked_watch": {
+        "ky": "✅ Сиз {name} үчүн ({route}) өзгөчө кырдаал байланышы катары туташтыңыз. "
+              "SOS, кечигүү же текшерүү чекити өткөрүлүп жиберилсе, ушул чатка кабар келет.\nСапар барагы: {link}",
+        "ru": "✅ Вы подключены как экстренный контакт для {name} (маршрут «{route}»). "
+              "Сюда придут уведомления о SOS, опоздании или пропущенной контрольной точке.\nСтраница похода: {link}",
+        "en": "✅ You are now linked as the emergency contact for {name} (route “{route}”). "
+              "You will get SOS, overdue and missed-checkpoint alerts in this chat.\nLive trip page: {link}",
+    },
+    "watch_unknown": {
+        "ky": "⚠️ Сапар табылган жок. Шилтемени Safe Trek KG колдонмосунан кайра алыңыз.",
+        "ru": "⚠️ Поход не найден. Попросите заново прислать ссылку из приложения Safe Trek KG.",
+        "en": "⚠️ Trip not found. Ask for a fresh invite link from the Safe Trek KG app.",
+    },
+    "checkpoint_missed": {
+        "ky": "📍 Текшерүү чекити өткөрүлдү: {name} ({route}) «{checkpoint}» чекитине {cp_expected} UTC чейин жеткен жок "
+              "(бөлүк {segment}). Ал жерде байланыш бар, бирок эч кандай сигнал келген жок.\n"
+              "Акыркы жайгашуу: {coords} ({loc_time}).\nКарта: {maps}\nСапар барагы: {link}",
+        "ru": "📍 Пропущена контрольная точка: {name} («{route}») не дошёл(ла) до «{checkpoint}» к {cp_expected} UTC "
+              "(участок {segment}). Там есть связь, но сигнала не было.\n"
+              "Последняя позиция: {coords} ({loc_time}).\nКарта: {maps}\nСтраница похода: {link}",
+        "en": "📍 Missed signal checkpoint: {name} (“{route}”) has not reached “{checkpoint}” by {cp_expected} UTC "
+              "(segment {segment}). That point has mobile signal, but no fix arrived.\n"
+              "Last known location: {coords} ({loc_time}).\nMap: {maps}\nLive trip page: {link}",
+    },
+    "checkpoint_missed_tourist": {
+        "ky": "📍 Сиз «{checkpoint}» чекитине убагында жеткен жоксуз. Баары жайындабы? Байланыш болсо, «Белги берүү» басыңыз.",
+        "ru": "📍 Вы не отметились у контрольной точки «{checkpoint}» вовремя. Всё в порядке? При наличии связи нажмите «Отметиться».",
+        "en": "📍 You did not reach the checkpoint “{checkpoint}” on time. Are you OK? Tap “Check-in” when you have signal.",
+    },
+    "checkpoint_reached": {
+        "ky": "✅ {name} «{checkpoint}» чекитине кечигип жетти ({route}). Тревога жабылды.",
+        "ru": "✅ {name} добрался(ась) до контрольной точки «{checkpoint}» с опозданием («{route}»). Отбой по этой точке.",
+        "en": "✅ {name} reached the checkpoint “{checkpoint}” late (“{route}”). This checkpoint alert is closed.",
+    },
+    "sms_unmatched": {
+        "ky": "🆘 SMS SOS (сапар табылган жок). Жөнөтүүчү: {sender}\n{coords}\nКарта: {maps}\nТекст: {text}",
+        "ru": "🆘 SMS SOS (поход не найден в базе). Отправитель: {sender}\n{coords}\nКарта: {maps}\nТекст: {text}",
+        "en": "🆘 SMS SOS (trip not found). From: {sender}\n{coords}\nMap: {maps}\nText: {text}",
+    },
     "linked_self": {
         "ky": "✅ Telegram аккаунтуңуз Safe Trek KG менен туташты, {name}.",
         "ru": "✅ Ваш Telegram подключён к Safe Trek KG, {name}.",

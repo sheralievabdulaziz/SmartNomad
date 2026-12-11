@@ -8,7 +8,7 @@ from __future__ import annotations
 import secrets
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _EPHEMERAL_SECRET = secrets.token_urlsafe(48)
@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     overdue_grace_minutes: int = 0
     level2_delay_minutes: int = 30
     level3_delay_minutes: int = 30
+    # Signal Checkpoints: minutes after a gate's expected time before the segment-overdue alert fires.
+    checkpoint_grace_minutes: int = 15
 
     # --- demo mode ---
     demo_mode_enabled: bool = True
@@ -53,14 +55,24 @@ class Settings(BaseSettings):
     # --- telegram ---
     telegram_bot_token: str = ""
     telegram_bot_username: str = "SafeTrekKGBot"
-    telegram_rescue_chat_id: str = ""
+    # central rescue chat; TELEGRAM_CHAT_ID is accepted as an alias
+    telegram_rescue_chat_id: str = Field(
+        default="", validation_alias=AliasChoices("telegram_rescue_chat_id", "telegram_chat_id")
+    )
     telegram_webhook_secret: str = ""
     telegram_polling: bool = False
 
+    # --- SMS gateway (offline SOS fallback) ---
+    # Shared secret for POST /api/sms/incoming (header X-SMS-Secret or ?secret=). Empty => open (demo).
+    sms_webhook_secret: str = ""
+
     # --- LLM (optional; rule-based engine is used when key is empty) ---
-    llm_provider: str = "anthropic"
+    # auto => Gemini for Google AI Studio keys ("AIza..."), Claude otherwise. Or: anthropic / gemini.
+    llm_provider: str = "auto"
     llm_api_key: str = ""
     llm_model: str = "claude-opus-5-5"
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_api_url: str = "https://generativelanguage.googleapis.com/v1beta"
     llm_timeout_seconds: float = 30.0
     llm_max_tool_rounds: int = 4
 
@@ -98,6 +110,15 @@ class Settings(BaseSettings):
     @property
     def llm_enabled(self) -> bool:
         return bool(self.llm_api_key.strip())
+
+    @property
+    def effective_llm_provider(self) -> str:
+        p = self.llm_provider.strip().lower()
+        if p in ("gemini", "google"):
+            return "gemini"
+        if p == "auto":
+            return "gemini" if self.llm_api_key.strip().startswith("AIza") else "anthropic"
+        return p
 
     @property
     def sqlalchemy_url(self) -> str:

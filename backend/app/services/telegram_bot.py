@@ -4,7 +4,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import User
+from app.models import Trip, User
 from app.services import messages, telegram
 
 HELP = (
@@ -27,6 +27,8 @@ def process_update(db: Session, update: dict) -> dict:
         return {"handled": False, "reason": "not a /start command"}
     parts = text.split(maxsplit=1)
     code = parts[1].strip() if len(parts) > 1 else ""
+    if code.startswith("watch_"):
+        return _link_watcher(db, chat_id, code[len("watch_"):], msg.get("from") or {})
     user = None
     role = None
     if code.startswith("c_"):
@@ -47,3 +49,19 @@ def process_update(db: Session, update: dict) -> dict:
     db.commit()
     telegram.send_message(chat_id, reply)
     return {"handled": True, "role": role, "user_id": user.id}
+
+
+def _link_watcher(db: Session, chat_id: str, token: str, sender: dict) -> dict:
+    """`/start watch_<share_token>`: a relative/friend becomes the emergency contact of this one trip."""
+    from app.services.safety_engine import _ctx
+
+    trip = db.scalar(select(Trip).where(Trip.share_token == token)) if token else None
+    if trip is None:
+        lang = (sender.get("language_code") or "en")[:2]
+        telegram.send_message(chat_id, messages.render("watch_unknown", lang if lang in ("ky", "ru") else "en"))
+        return {"handled": False, "reason": "unknown trip"}
+    trip.emergency_telegram_chat_id = chat_id
+    db.commit()
+    lang = trip.user.language
+    telegram.send_message(chat_id, messages.render("linked_watch", lang, **_ctx(trip)))
+    return {"handled": True, "role": "trip_emergency_contact", "trip_id": trip.id}

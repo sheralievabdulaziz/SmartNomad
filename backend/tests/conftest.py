@@ -92,6 +92,8 @@ def make_trip(client, headers, route_id=1, hours=6, start_now=True, **extra) -> 
         "group_members": [{"name": "Friend"}],
         "expected_return_time": (now + timedelta(hours=hours)).isoformat(),
         "start_now": start_now,
+        # Signal checkpoints are tested in test_checkpoints_sms_telegram.py; other tests focus on the timer.
+        "checkpoints": [],
     }
     body.update(extra)
     r = client.post("/api/trips", json=body, headers=headers)

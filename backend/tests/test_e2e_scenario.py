@@ -26,7 +26,7 @@ def test_full_safety_story(client, db):
     pkg = client.get(f"/api/offline/packages/{best['route_id']}").json()
     assert len(pkg["phrasebook"]) >= 20
     trip = client.post("/api/trips", headers=h, json={
-        "route_id": best["route_id"], "group_size": 1, "start_now": True,
+        "route_id": best["route_id"], "group_size": 1, "start_now": True, "checkpoints": [],
         "expected_return_time": (datetime.now(UTC) + timedelta(hours=5)).isoformat()}).json()
     client.post(f"/api/trips/{trip['id']}/offline-package", headers=h)
     # 6. no signal -> phone queues points, then syncs twice (retry) — exactly once

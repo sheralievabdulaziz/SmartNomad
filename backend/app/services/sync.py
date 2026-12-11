@@ -8,7 +8,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import SyncOperation, User
-from app.schemas.trip import CheckInIn, ExtendIn, LocationBatchIn, LocationIn, SOSIn, SyncItem, SyncResult
+from app.schemas.trip import (
+    CheckInIn,
+    ExtendIn,
+    LocationBatchIn,
+    LocationIn,
+    SOSIn,
+    SyncItem,
+    SyncResult,
+    TripUpdate,
+)
 from app.services import trips as trip_service
 
 
@@ -45,6 +54,8 @@ def _apply(db: Session, user: User, item: SyncItem) -> dict:
         trip_service.extend_trip(db, trip, ExtendIn.model_validate(p))
     elif item.type == "cancel":
         trip_service.cancel_trip(db, trip)
+    elif item.type == "update":
+        trip_service.update_trip(db, trip, TripUpdate.model_validate(p))
     return {"trip_status": trip.status}
 
 

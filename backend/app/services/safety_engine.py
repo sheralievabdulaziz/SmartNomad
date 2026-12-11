@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import Alert, AlertStatus, AlertType, Trip, TripStatus
-from app.services import messages, notifications
+from app.services import checkpoints, messages, notifications
 from app.utils import utcnow
 
 log = logging.getLogger("safetrek.safety")
@@ -81,17 +81,25 @@ def _has_open_alert(db: Session, trip: Trip, level: int, type_: str) -> bool:
     )
 
 
+def maps_url(lat: float, lon: float) -> str:
+    return f"https://maps.google.com/?q={lat:.6f},{lon:.6f}"
+
+
+def public_trip_url(trip: Trip) -> str:
+    return f"{get_settings().public_base_url.rstrip('/')}/trip/{trip.share_token}"
+
+
 def _ctx(trip: Trip) -> dict:
     s = get_settings()
     loc = trip.last_known_location or {}
     if loc.get("lat") is not None:
         coords = f"{loc['lat']:.5f}, {loc['lon']:.5f}"
-        maps = f"https://www.openstreetmap.org/?mlat={loc['lat']:.5f}&mlon={loc['lon']:.5f}#map=15/{loc['lat']:.5f}/{loc['lon']:.5f}"
+        maps = maps_url(loc["lat"], loc["lon"])
         loc_time = (trip.last_location_at.strftime("%Y-%m-%d %H:%M UTC") if trip.last_location_at else "?")
     else:
         sp = trip.route.start_point
         coords = f"{sp['lat']:.5f}, {sp['lon']:.5f} (trailhead — no GPS fix received)"
-        maps = f"https://www.openstreetmap.org/?mlat={sp['lat']:.5f}&mlon={sp['lon']:.5f}#map=13/{sp['lat']:.5f}/{sp['lon']:.5f}"
+        maps = maps_url(sp["lat"], sp["lon"])
         loc_time = "no GPS"
     lang = trip.user.language
     return {
@@ -102,7 +110,7 @@ def _ctx(trip: Trip) -> dict:
         "coords": coords,
         "maps": maps,
         "loc_time": loc_time,
-        "link": f"{s.public_base_url.rstrip('/')}/trip/{trip.share_token}",
+        "link": public_trip_url(trip),
         "dashboard": f"{s.public_base_url.rstrip('/')}/rescue",
         "group": trip.group_size,
         "minutes": s.level2_delay_minutes,
@@ -137,11 +145,13 @@ def escalate(db: Session, trip: Trip, level: int, now: datetime | None = None) -
         text = messages.render("level2", lang, with_disclaimer=True, **ctx)
         alert = _new_alert(db, trip, 2, AlertType.OVERDUE, now, text)
         notifications.notify_contact(db, trip, text, 2, alert)
+        notifications.notify_trip_contact(db, trip, text, 2, alert)
         notifications.notify_tourist(db, trip, messages.render("level2_tourist", lang, **ctx), 2, alert)
     elif level == 3:
         text = messages.render("level3", lang, with_disclaimer=True, **ctx)
         alert = _new_alert(db, trip, 3, AlertType.OVERDUE, now, text)
         notifications.notify_rescue_channel(db, trip, text, 3, alert)
+        notifications.notify_trip_contact(db, trip, text, 3, alert)
     else:
         raise ValueError(f"invalid level {level}")
     # never downgrade (an SOS may already have put the trip at alert_rescue)
@@ -160,6 +170,9 @@ def run_safety_check(db: Session, now: datetime | None = None, demo_only: bool =
         if demo_only:
             q = q.where(Trip.is_demo.is_(True))
         for trip in db.scalars(q).all():
+            for alert in checkpoints.check_missed(db, trip, now):
+                events.append({"trip_id": trip.id, "level": alert.level, "alert_id": alert.id,
+                               "is_demo": trip.is_demo, "type": AlertType.CHECKPOINT})
             target = due_level(trip, now)
             for level in range(1, target + 1):  # fire missing levels in order, never skip one
                 alert = escalate(db, trip, level, now)
@@ -180,6 +193,7 @@ def resolve_trip_alerts(
     if not open_alerts:
         return 0
     max_level = max(a.level for a in open_alerts)
+    rescue_was_alerted = max_level >= 3 or any(a.type == AlertType.CHECKPOINT for a in open_alerts)
     for a in open_alerts:
         a.status = AlertStatus.RESOLVED
         a.resolved_at = now
@@ -190,7 +204,8 @@ def resolve_trip_alerts(
     ctx["expected"] = trip.expected_return_time.strftime("%Y-%m-%d %H:%M")
     if max_level >= 2:
         notifications.notify_contact(db, trip, messages.render(key, lang, **ctx), None)
-    if max_level >= 3:
+        notifications.notify_trip_contact(db, trip, messages.render(key, lang, **ctx), None)
+    if rescue_was_alerted:
         notifications.notify_rescue_channel(
             db, trip, messages.render("rescue_resolved", lang, reason=resolution, **ctx), None
         )
@@ -215,6 +230,7 @@ def trigger_sos(db: Session, trip: Trip, now: datetime | None = None, note: str 
     alert = _new_alert(db, trip, 3, AlertType.SOS, now, text)
     notifications.notify_contact(db, trip, text, 3, alert)
     notifications.notify_rescue_channel(db, trip, text, 3, alert)
+    notifications.notify_trip_contact(db, trip, text, 3, alert)
     notifications.notify_tourist(db, trip, messages.render("sos_tourist", lang), 3, alert)
     trip.status = TripStatus.ALERT_RESCUE
     return alert

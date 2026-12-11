@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
 <head>
   {% include "_head.html" %}
   <title>Safe Trek KG — Rescue Dashboard (DEMO)</title>
@@ -7,58 +7,63 @@
 </head>
 <body class="bg-slate-950 text-slate-100 overflow-hidden">
 <div class="flex flex-col h-full">
-  <div id="demo-banner" class="bg-red-700 text-white text-center font-extrabold tracking-wide py-1.5 text-sm z-20 select-none">{{ banner }}</div>
+  <div id="demo-banner" data-i18n="banner" class="bg-red-700 text-white text-center font-extrabold tracking-wide py-1.5 text-sm z-20 select-none">{{ banner }}</div>
   <header class="flex items-center gap-4 px-4 py-2 bg-slate-900 border-b border-slate-800 z-20">
     <div>
       <div class="font-extrabold">🏔 Safe Trek KG · Rescue</div>
       <div class="text-[11px] text-slate-400">Explore Kyrgyzstan. Stay Safe. Stay Connected.</div>
     </div>
     <div class="flex gap-2 ml-4" id="stats">
-      <div class="rounded-lg bg-green-900/60 border border-green-700 px-3 py-1 text-center"><div class="text-[10px] uppercase text-green-300">Active</div><div class="text-xl font-bold" id="stat-active">0</div></div>
-      <div class="rounded-lg bg-orange-900/60 border border-orange-600 px-3 py-1 text-center"><div class="text-[10px] uppercase text-orange-300">Overdue</div><div class="text-xl font-bold" id="stat-overdue">0</div></div>
-      <div class="rounded-lg bg-red-900/70 border border-red-600 px-3 py-1 text-center"><div class="text-[10px] uppercase text-red-300">SOS</div><div class="text-xl font-bold" id="stat-sos">0</div></div>
-      <div class="rounded-lg bg-slate-800 border border-slate-600 px-3 py-1 text-center"><div class="text-[10px] uppercase text-slate-300">Level 3 / unack.</div><div class="text-xl font-bold"><span id="stat-l3">0</span> / <span id="stat-unack">0</span></div></div>
+      <div class="rounded-lg bg-green-900/60 border border-green-700 px-3 py-1 text-center"><div class="text-[10px] uppercase text-green-300" data-i18n="stat_active">Active</div><div class="text-xl font-bold" id="stat-active">0</div></div>
+      <div class="rounded-lg bg-orange-900/60 border border-orange-600 px-3 py-1 text-center"><div class="text-[10px] uppercase text-orange-300" data-i18n="stat_overdue">Overdue</div><div class="text-xl font-bold" id="stat-overdue">0</div></div>
+      <div class="rounded-lg bg-red-900/70 border border-red-600 px-3 py-1 text-center"><div class="text-[10px] uppercase text-red-300" data-i18n="stat_sos">SOS</div><div class="text-xl font-bold" id="stat-sos">0</div></div>
+      <div class="rounded-lg bg-slate-800 border border-slate-600 px-3 py-1 text-center"><div class="text-[10px] uppercase text-slate-300" data-i18n="stat_l3">Level 3 / unack.</div><div class="text-xl font-bold"><span id="stat-l3">0</span> / <span id="stat-unack">0</span></div></div>
     </div>
     <div class="ml-auto flex items-center gap-3 text-xs">
-      <span class="text-slate-400">Updated <span id="updated">—</span></span>
+      <span class="text-slate-400"><span data-i18n="updated">Updated</span> <span id="updated">—</span></span>
       <span class="text-slate-300">👤 {{ rescuer }}</span>
-      <form method="post" action="/rescue/logout"><button class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700">Logout</button></form>
+      <form method="post" action="/rescue/logout"><button class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700" data-i18n="logout">Logout</button></form>
+      <div class="flex gap-1" id="lang-switch" role="group" aria-label="Language">
+        <button data-lang="ky" class="px-2 py-1 rounded bg-slate-800 font-bold">KY</button>
+        <button data-lang="ru" class="px-2 py-1 rounded bg-slate-800 font-bold">RU</button>
+        <button data-lang="en" class="px-2 py-1 rounded bg-slate-800 font-bold">EN</button>
+      </div>
     </div>
   </header>
   <div class="flex flex-1 min-h-0">
     <aside class="w-[360px] shrink-0 bg-slate-900/95 border-r border-slate-800 flex flex-col min-h-0 z-10">
       <div class="p-3 border-b border-slate-800 space-y-2 text-xs">
         <div class="flex flex-wrap gap-2" id="filters">
-          <label class="flex items-center gap-1"><input type="checkbox" data-f="green" checked> <span class="w-2 h-2 rounded-full bg-green-500 inline-block"></span>Active</label>
-          <label class="flex items-center gap-1"><input type="checkbox" data-f="yellow" checked> <span class="w-2 h-2 rounded-full bg-yellow-400 inline-block"></span>Overdue L1</label>
-          <label class="flex items-center gap-1"><input type="checkbox" data-f="orange" checked> <span class="w-2 h-2 rounded-full bg-orange-500 inline-block"></span>Overdue L2</label>
-          <label class="flex items-center gap-1"><input type="checkbox" data-f="red" checked> <span class="w-2 h-2 rounded-full bg-red-500 inline-block"></span>Alert / SOS</label>
-          <label class="flex items-center gap-1"><input type="checkbox" data-f="blue"> <span class="w-2 h-2 rounded-full bg-blue-500 inline-block"></span>Returned</label>
+          <label class="flex items-center gap-1"><input type="checkbox" data-f="green" checked> <span class="w-2 h-2 rounded-full bg-green-500 inline-block"></span><span data-i18n="f_active">Active</span></label>
+          <label class="flex items-center gap-1"><input type="checkbox" data-f="yellow" checked> <span class="w-2 h-2 rounded-full bg-yellow-400 inline-block"></span><span data-i18n="f_l1">Overdue L1</span></label>
+          <label class="flex items-center gap-1"><input type="checkbox" data-f="orange" checked> <span class="w-2 h-2 rounded-full bg-orange-500 inline-block"></span><span data-i18n="f_l2">Overdue L2</span></label>
+          <label class="flex items-center gap-1"><input type="checkbox" data-f="red" checked> <span class="w-2 h-2 rounded-full bg-red-500 inline-block"></span><span data-i18n="f_red">Alert / SOS</span></label>
+          <label class="flex items-center gap-1"><input type="checkbox" data-f="blue"> <span class="w-2 h-2 rounded-full bg-blue-500 inline-block"></span><span data-i18n="f_returned">Returned</span></label>
         </div>
         <div class="flex gap-2 items-center">
-          <input id="search" placeholder="Search name / route…" class="flex-1 rounded bg-slate-800 border border-slate-700 px-2 py-1">
-          <label class="flex items-center gap-1"><input type="checkbox" id="show-demo" checked> demo</label>
-          <label class="flex items-center gap-1" title="Fly to new Level-3 alerts automatically"><input type="checkbox" id="auto-fly" checked> auto-fly</label>
+          <input id="search" data-i18n-ph="search" placeholder="Search name / route…" class="flex-1 rounded bg-slate-800 border border-slate-700 px-2 py-1">
+          <label class="flex items-center gap-1"><input type="checkbox" id="show-demo" checked> <span data-i18n="demo">demo</span></label>
+          <label class="flex items-center gap-1" data-i18n-title="auto_fly_title" title="Fly to new Level-3 alerts automatically"><input type="checkbox" id="auto-fly" checked> <span data-i18n="auto_fly">auto-fly</span></label>
         </div>
         {% if demo_enabled %}
         <div class="flex gap-2">
-          <button id="btn-sim" class="flex-1 rounded bg-amber-600 hover:bg-amber-500 text-black font-bold py-1">▶ Simulate overdue (demo)</button>
-          <button id="btn-reset" class="rounded bg-slate-700 hover:bg-slate-600 px-2 py-1" title="Delete all demo data">Reset demo</button>
+          <button id="btn-sim" class="flex-1 rounded bg-amber-600 hover:bg-amber-500 text-black font-bold py-1" data-i18n="simulate">▶ Simulate overdue (demo)</button>
+          <button id="btn-reset" class="rounded bg-slate-700 hover:bg-slate-600 px-2 py-1" data-i18n-title="reset_title" title="Delete all demo data" data-i18n="reset">Reset demo</button>
         </div>
-        <div class="text-[10px] text-slate-500">Demo time ×{{ time_scale|int }} — 1 simulated hour = {{ (60 / time_scale)|round(1) }} real min.</div>
+        <div class="text-[10px] text-slate-500" id="demo-scale" data-scale="{{ time_scale|int }}" data-realmin="{{ (60 / time_scale)|round(1) }}">Demo time ×{{ time_scale|int }} — 1 simulated hour = {{ (60 / time_scale)|round(1) }} real min.</div>
         {% endif %}
       </div>
       <div class="flex-1 overflow-y-auto st-scroll">
-        <div class="px-3 pt-3 text-[11px] uppercase tracking-wider text-slate-400">Alerts</div>
+        <div class="px-3 pt-3 text-[11px] uppercase tracking-wider text-slate-400" data-i18n="alerts">Alerts</div>
         <div id="alerts" class="p-2 space-y-2"></div>
-        <div class="px-3 pt-2 text-[11px] uppercase tracking-wider text-slate-400">Trips</div>
+        <div class="px-3 pt-2 text-[11px] uppercase tracking-wider text-slate-400" data-i18n="trips">Trips</div>
         <div id="trips" class="p-2 space-y-1"></div>
       </div>
     </aside>
     <div class="relative flex-1">
       <div id="map" style="position:absolute;top:0;right:0;bottom:0;left:0"></div>
       <div id="detail" class="hidden absolute left-3 top-3 w-[380px] max-h-[calc(100%-1.5rem)] overflow-y-auto st-scroll bg-slate-900/95 border border-slate-700 rounded-xl shadow-2xl p-4 text-sm z-10"></div>
-      <div class="absolute right-3 bottom-8 bg-slate-900/80 rounded px-2 py-1 text-[10px] text-slate-300 z-10">Routes shown are DEMO ROUTES — NOT FOR REAL NAVIGATION</div>
+      <div class="absolute right-3 bottom-8 bg-slate-900/80 rounded px-2 py-1 text-[10px] text-slate-300 z-10" data-i18n="routes_disclaimer">Routes shown are DEMO ROUTES — NOT FOR REAL NAVIGATION</div>
     </div>
   </div>
 </div>
@@ -71,9 +76,127 @@ const markers = new Map();
 let state = { trips: [], alerts: [] };
 let selectedTrip = null;
 let seenAlerts = null;
+// ------------------------------------------------------------------ i18n (KY / RU / EN)
+const I18N = {
+  en: {
+    banner: "DEMO RESCUE DASHBOARD — NOT CONNECTED TO OFFICIAL EMERGENCY SERVICES",
+    stat_active: "Active", stat_overdue: "Overdue", stat_sos: "SOS", stat_l3: "Level 3 / unack.",
+    updated: "Updated", logout: "Logout",
+    f_active: "Active", f_l1: "Overdue L1", f_l2: "Overdue L2", f_red: "Alert / SOS", f_returned: "Returned",
+    search: "Search name / route…", demo: "demo", auto_fly: "auto-fly", auto_fly_title: "Fly to new Level-3 alerts automatically",
+    simulate: "▶ Simulate overdue (demo)", reset: "Reset demo", reset_title: "Delete all demo data",
+    reset_confirm: "Delete all DEMO trips?",
+    demo_scale: "Demo time ×{k} — 1 simulated hour = {m} real min.",
+    alerts: "Alerts", trips: "Trips", no_alerts: "No open alerts", no_trips: "No trips",
+    routes_disclaimer: "Routes shown are DEMO ROUTES — NOT FOR REAL NAVIGATION",
+    level: "Level", sos: "🆘 SOS", checkpoint_alert: "📍 Missed checkpoint", ack_fly: "Acknowledge & fly to", ack: "Acknowledge",
+    ack_by: "ack", open: "OPEN", acknowledged: "ACKNOWLEDGED", resolved: "RESOLVED", fly_to: "Fly to", public_page: "Public page",
+    demo_badge: "DEMO", demo_trip: "DEMO TRIP — SYNTHETIC DATA", lang: "lang",
+    route: "Route", group: "Group", experience: "Experience", started: "Started", expected_back: "Expected back",
+    coordinates: "Coordinates", signal_time: "Signal time", battery: "Battery", phone: "Phone",
+    emergency_contact: "Emergency contact", trip_contact: "Trip Telegram contact", telegram: "Telegram",
+    medical_info: "Medical info", offline_pack: "Offline pack", downloaded: "downloaded ✅", not_downloaded: "not downloaded",
+    linked: "linked ✅", not_linked: "not linked", no_gps: "no GPS fix", sim: "sim.", min: "min",
+    fitness: "fitness", days_in_kg: "d in KG", has_alt: "has altitude exp.", no_alt: "no altitude exp.",
+    checkpoints: "Signal checkpoints", cp_expected: "expected", cp_signal: "signal", cp_no_signal: "no signal",
+    cp_pending: "pending", cp_passed: "passed", cp_missed: "MISSED", cp_passed_late: "passed late",
+    st_draft: "draft", st_active: "active", st_returned: "returned", st_overdue_user: "overdue · tourist",
+    st_overdue_contact: "overdue · contact", st_alert_rescue: "ALERT · rescue", st_cancelled: "cancelled",
+    exp_beginner: "beginner", exp_intermediate: "intermediate", exp_experienced: "experienced",
+    fit_low: "low", fit_medium: "medium", fit_high: "high",
+    diff_easy: "easy", diff_medium: "medium", diff_hard: "hard",
+  },
+  ru: {
+    banner: "ДЕМО-ПАНЕЛЬ СПАСАТЕЛЕЙ — НЕ ПОДКЛЮЧЕНА К ОФИЦИАЛЬНЫМ ЭКСТРЕННЫМ СЛУЖБАМ",
+    stat_active: "Активные", stat_overdue: "Опоздания", stat_sos: "SOS", stat_l3: "Уровень 3 / без ответа",
+    updated: "Обновлено", logout: "Выйти",
+    f_active: "Активные", f_l1: "Опоздание У1", f_l2: "Опоздание У2", f_red: "Тревога / SOS", f_returned: "Вернулись",
+    search: "Поиск по имени / маршруту…", demo: "демо", auto_fly: "авто-перелёт", auto_fly_title: "Автоматически перелетать к новым тревогам 3-го уровня",
+    simulate: "▶ Симулировать опоздание (демо)", reset: "Сбросить демо", reset_title: "Удалить все демо-данные",
+    reset_confirm: "Удалить все ДЕМО-походы?",
+    demo_scale: "Демо-время ×{k} — 1 симулированный час = {m} реальных мин.",
+    alerts: "Тревоги", trips: "Походы", no_alerts: "Нет открытых тревог", no_trips: "Нет походов",
+    routes_disclaimer: "Показаны ДЕМО-МАРШРУТЫ — НЕ ДЛЯ РЕАЛЬНОЙ НАВИГАЦИИ",
+    level: "Уровень", sos: "🆘 SOS", checkpoint_alert: "📍 Пропущена контрольная точка", ack_fly: "Принять и показать", ack: "Принять",
+    ack_by: "принял", open: "ОТКРЫТА", acknowledged: "ПРИНЯТА", resolved: "ЗАКРЫТА", fly_to: "Показать", public_page: "Публичная страница",
+    demo_badge: "ДЕМО", demo_trip: "ДЕМО-ПОХОД — СИНТЕТИЧЕСКИЕ ДАННЫЕ", lang: "язык",
+    route: "Маршрут", group: "Группа", experience: "Опыт", started: "Старт", expected_back: "Ожидаемое возвращение",
+    coordinates: "Координаты", signal_time: "Время сигнала", battery: "Батарея", phone: "Телефон",
+    emergency_contact: "Экстренный контакт", trip_contact: "Telegram близкого (поход)", telegram: "Telegram",
+    medical_info: "Медицинская информация", offline_pack: "Офлайн-пакет", downloaded: "загружен ✅", not_downloaded: "не загружен",
+    linked: "подключён ✅", not_linked: "не подключён", no_gps: "нет GPS", sim: "сим.", min: "мин",
+    fitness: "физ. форма", days_in_kg: "дн. в КР", has_alt: "есть высотный опыт", no_alt: "нет высотного опыта",
+    checkpoints: "Контрольные точки связи", cp_expected: "ожидается", cp_signal: "есть связь", cp_no_signal: "нет связи",
+    cp_pending: "ожидание", cp_passed: "пройдена", cp_missed: "ПРОПУЩЕНА", cp_passed_late: "пройдена с опозданием",
+    st_draft: "черновик", st_active: "активен", st_returned: "вернулся", st_overdue_user: "опоздание · турист",
+    st_overdue_contact: "опоздание · близкий", st_alert_rescue: "ТРЕВОГА · спасатели", st_cancelled: "отменён",
+    exp_beginner: "новичок", exp_intermediate: "средний", exp_experienced: "опытный",
+    fit_low: "низкая", fit_medium: "средняя", fit_high: "высокая",
+    diff_easy: "лёгкий", diff_medium: "средний", diff_hard: "сложный",
+  },
+  ky: {
+    banner: "КУТКАРУУЧУЛАРДЫН ДЕМО-ПАНЕЛИ — РАСМИЙ ӨЗГӨЧӨ КЫЗМАТТАРГА ТУТАШКАН ЭМЕС",
+    stat_active: "Активдүү", stat_overdue: "Кечигүүлөр", stat_sos: "SOS", stat_l3: "3-деңгээл / жооп жок",
+    updated: "Жаңыланды", logout: "Чыгуу",
+    f_active: "Активдүү", f_l1: "Кечигүү Д1", f_l2: "Кечигүү Д2", f_red: "Тревога / SOS", f_returned: "Кайткандар",
+    search: "Аты / маршрут боюнча издөө…", demo: "демо", auto_fly: "авто-учуу", auto_fly_title: "Жаңы 3-деңгээлдеги тревогаларга автоматтык түрдө учуу",
+    simulate: "▶ Кечигүүнү симуляциялоо (демо)", reset: "Демону тазалоо", reset_title: "Бардык демо-маалыматтарды өчүрүү",
+    reset_confirm: "Бардык ДЕМО-сапарларды өчүрөсүзбү?",
+    demo_scale: "Демо-убакыт ×{k} — 1 симуляцияланган саат = {m} чыныгы мүн.",
+    alerts: "Тревогалар", trips: "Сапарлар", no_alerts: "Ачык тревога жок", no_trips: "Сапарлар жок",
+    routes_disclaimer: "ДЕМО-МАРШРУТТАР көрсөтүлгөн — ЧЫНЫГЫ НАВИГАЦИЯ ҮЧҮН ЭМЕС",
+    level: "Деңгээл", sos: "🆘 SOS", checkpoint_alert: "📍 Текшерүү чекити өткөрүлдү", ack_fly: "Кабыл алуу жана көрсөтүү", ack: "Кабыл алуу",
+    ack_by: "кабыл алды", open: "АЧЫК", acknowledged: "КАБЫЛ АЛЫНДЫ", resolved: "ЖАБЫЛДЫ", fly_to: "Көрсөтүү", public_page: "Ачык барак",
+    demo_badge: "ДЕМО", demo_trip: "ДЕМО-САПАР — СИНТЕТИКАЛЫК МААЛЫМАТ", lang: "тил",
+    route: "Маршрут", group: "Топ", experience: "Тажрыйба", started: "Баштады", expected_back: "Кайтуу убактысы",
+    coordinates: "Координаттар", signal_time: "Сигнал убактысы", battery: "Батарея", phone: "Телефон",
+    emergency_contact: "Өзгөчө байланыш", trip_contact: "Жакынынын Telegram'ы (сапар)", telegram: "Telegram",
+    medical_info: "Медициналык маалымат", offline_pack: "Офлайн-пакет", downloaded: "жүктөлгөн ✅", not_downloaded: "жүктөлгөн эмес",
+    linked: "туташкан ✅", not_linked: "туташкан эмес", no_gps: "GPS жок", sim: "сим.", min: "мүн",
+    fitness: "дене формасы", days_in_kg: "күн КРда", has_alt: "бийиктик тажрыйбасы бар", no_alt: "бийиктик тажрыйбасы жок",
+    checkpoints: "Байланыш текшерүү чекиттери", cp_expected: "күтүлөт", cp_signal: "байланыш бар", cp_no_signal: "байланыш жок",
+    cp_pending: "күтүүдө", cp_passed: "өттү", cp_missed: "ӨТКӨРҮЛДҮ", cp_passed_late: "кечигип өттү",
+    st_draft: "долбоор", st_active: "активдүү", st_returned: "кайтты", st_overdue_user: "кечигүү · турист",
+    st_overdue_contact: "кечигүү · жакыны", st_alert_rescue: "ТРЕВОГА · куткаруучулар", st_cancelled: "жокко чыгарылды",
+    exp_beginner: "жаңы баштоочу", exp_intermediate: "орто", exp_experienced: "тажрыйбалуу",
+    fit_low: "төмөн", fit_medium: "орто", fit_high: "жогору",
+    diff_easy: "жеңил", diff_medium: "орто", diff_hard: "оор",
+  },
+};
+let LANG = (() => { try { const v = localStorage.getItem("rescue_lang"); return I18N[v] ? v : "ru"; } catch (e) { return "ru"; } })();
+const T = (k, vars) => {
+  let s = (I18N[LANG] && I18N[LANG][k]) ?? I18N.en[k] ?? k;
+  if (vars) for (const [a, b] of Object.entries(vars)) s = s.replace("{" + a + "}", b);
+  return s;
+};
+const TS = (status) => T("st_" + status);
+function applyI18n() {
+  document.documentElement.lang = LANG;
+  document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = T(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-ph]").forEach((el) => { el.placeholder = T(el.dataset.i18nPh); });
+  document.querySelectorAll("[data-i18n-title]").forEach((el) => { el.title = T(el.dataset.i18nTitle); });
+  const ds = document.getElementById("demo-scale");
+  if (ds) ds.textContent = T("demo_scale", { k: ds.dataset.scale, m: ds.dataset.realmin });
+  document.querySelectorAll("#lang-switch button").forEach((b) => {
+    b.classList.toggle("bg-sky-600", b.dataset.lang === LANG);
+    b.classList.toggle("bg-slate-800", b.dataset.lang !== LANG);
+  });
+}
+function setLang(l) {
+  LANG = I18N[l] ? l : "ru";
+  try { localStorage.setItem("rescue_lang", LANG); } catch (e) { /* private mode */ }
+  applyI18n();
+  loadRoutes().catch(console.warn);
+  renderAll();
+}
+document.querySelectorAll("#lang-switch button").forEach((b) => b.addEventListener("click", () => setLang(b.dataset.lang)));
+// Browsers have little Kyrgyz locale data: use the Russian (dd.mm.yyyy, 24 h) format for KY.
+const LOCALE = () => ({ ky: "ru-RU", ru: "ru-RU", en: "en-GB" }[LANG]);
+
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const t = (iso) => iso ? new Date(iso).toLocaleString() : "—";
-const rname = (r) => (r && (r.en || r.ru || r.ky)) || "";
+const t = (iso) => iso ? new Date(iso).toLocaleString(LOCALE()) : "—";
+const rname = (r) => (r && typeof r === "object" ? (r[LANG] || r.en || r.ru || r.ky) : r) || "";
+const alertTitle = (a) => a.type === "sos" ? T("sos") : a.type === "checkpoint" ? T("checkpoint_alert") : "⏰ " + T("level") + " " + a.level;
 
 function filters() {
   const on = new Set([...document.querySelectorAll("#filters input:checked")].map((i) => i.dataset.f));
@@ -121,26 +244,26 @@ function renderAlerts(f) {
   const html = [...top.values()].sort((a, b) => (a.status === "open" ? 0 : 1) - (b.status === "open" ? 0 : 1) || b.level - a.level).filter((a) => tripById[a.trip_id] && visible(tripById[a.trip_id], { ...f, on: new Set([...f.on, "red", "yellow", "orange"]) })).map((a) => {
     const lvlColor = a.type === "sos" || a.level >= 3 ? "border-red-500 bg-red-950/60" : a.level === 2 ? "border-orange-500 bg-orange-950/50" : "border-yellow-500 bg-yellow-950/40";
     return `<div class="rounded-lg border ${lvlColor} p-2 cursor-pointer" data-trip="${a.trip_id}">
-      <div class="flex items-center gap-2"><span class="font-bold">${a.type === "sos" ? "🆘 SOS" : "⏰ Level " + a.level}</span>
-        ${a.is_demo ? '<span class="text-[10px] bg-amber-500 text-black rounded px-1">DEMO</span>' : ""}
-        <span class="ml-auto text-[10px] ${a.status === "open" ? "text-red-300" : "text-green-300"}">${a.status.toUpperCase()}</span></div>
+      <div class="flex items-center gap-2"><span class="font-bold">${alertTitle(a)}</span>
+        ${a.is_demo ? `<span class="text-[10px] bg-amber-500 text-black rounded px-1">${T("demo_badge")}</span>` : ""}
+        <span class="ml-auto text-[10px] ${a.status === "open" ? "text-red-300" : "text-green-300"}">${T(a.status)}</span></div>
       <div class="text-xs">${esc(a.tourist_name)} · ${esc(rname(a.route_name))}</div>
-      <div class="text-[11px] text-slate-400">${t(a.created_at)}${a.acknowledged_by ? " · ack: " + esc(a.acknowledged_by) : ""}</div>
-      ${a.status === "open" ? `<button class="mt-1 w-full rounded bg-red-600 hover:bg-red-500 text-xs font-bold py-1" data-ack="${a.id}">Acknowledge &amp; fly to</button>` : ""}
+      <div class="text-[11px] text-slate-400">${t(a.created_at)}${a.acknowledged_by ? " · " + T("ack_by") + ": " + esc(a.acknowledged_by) : ""}</div>
+      ${a.status === "open" ? `<button class="mt-1 w-full rounded bg-red-600 hover:bg-red-500 text-xs font-bold py-1" data-ack="${a.id}">${esc(T("ack_fly"))}</button>` : ""}
     </div>`;
   }).join("");
-  document.getElementById("alerts").innerHTML = html || '<div class="text-xs text-slate-500 px-1">No open alerts</div>';
+  document.getElementById("alerts").innerHTML = html || `<div class="text-xs text-slate-500 px-1">${T("no_alerts")}</div>`;
 }
 
 function renderTrips(f) {
   const html = state.trips.filter((x) => visible(x, f)).sort((a, b) => b.alert_level - a.alert_level).map((x) => `
     <div class="flex items-center gap-2 rounded px-2 py-1 hover:bg-slate-800 cursor-pointer ${selectedTrip === x.id ? "bg-slate-800" : ""}" data-trip="${x.id}">
       <span class="w-3 h-3 rounded-full" style="background:${COLORS[x.color]}"></span>
-      <div class="flex-1 min-w-0"><div class="truncate text-sm">${esc(x.tourist.name)} ${x.is_demo ? '<span class="text-[10px] text-amber-400">DEMO</span>' : ""}</div>
-      <div class="truncate text-[11px] text-slate-400">${esc(rname(x.route.name))} · ${x.status}</div></div>
+      <div class="flex-1 min-w-0"><div class="truncate text-sm">${esc(x.tourist.name)} ${x.is_demo ? `<span class="text-[10px] text-amber-400">${T("demo_badge")}</span>` : ""}${x.has_missed_checkpoint ? " 📍" : ""}</div>
+      <div class="truncate text-[11px] text-slate-400">${esc(rname(x.route.name))} · ${TS(x.status)}</div></div>
       <span class="text-[11px] text-slate-400">👥${x.group_size}</span>
     </div>`).join("");
-  document.getElementById("trips").innerHTML = html || '<div class="text-xs text-slate-500 px-1">No trips</div>';
+  document.getElementById("trips").innerHTML = html || `<div class="text-xs text-slate-500 px-1">${T("no_trips")}</div>`;
 }
 
 function renderMap(f) {
@@ -165,6 +288,19 @@ function renderMap(f) {
     } else m.setLngLat([loc.lon, loc.lat]);
   }
   M.upsertGeoJSON("tracks", tracks, [{ id: "tracks-line", type: "line", paint: { "line-color": ["get", "color"], "line-width": 3.5 } }]);
+  // Signal checkpoints (intermediate geofence gates) of the visible trips
+  const CP_COLORS = { pending: "#94a3b8", passed: "#22c55e", passed_late: "#a3e635", missed: "#f97316" };
+  const cps = { type: "FeatureCollection", features: [] };
+  for (const x of vis) for (const c of x.checkpoints || []) {
+    cps.features.push({ type: "Feature", properties: { color: CP_COLORS[c.status] || "#94a3b8", signal: c.has_signal ? 1 : 0, label: "📍 " + rname(c.name) },
+      geometry: { type: "Point", coordinates: [c.lon, c.lat] } });
+  }
+  M.upsertGeoJSON("checkpoints", cps, [
+    { id: "checkpoints-circle", type: "circle", paint: { "circle-radius": 7, "circle-color": ["get", "color"], "circle-stroke-color": "#0f172a",
+      "circle-stroke-width": ["case", ["==", ["get", "signal"], 1], 3, 1], "circle-opacity": 0.95 } },
+    { id: "checkpoints-label", type: "symbol", layout: { "text-field": ["get", "label"], "text-size": 11, "text-offset": [0, 1.3], "text-anchor": "top" },
+      paint: { "text-color": "#e2e8f0", "text-halo-color": "#0f172a", "text-halo-width": 1.5 } },
+  ]);
 }
 
 function renderDetail() {
@@ -176,30 +312,35 @@ function renderDetail() {
   box.innerHTML = `
     <div class="flex items-start gap-2">
       <div class="flex-1"><div class="text-lg font-bold">${esc(x.tourist.name)}</div>
-        <div class="text-xs text-slate-400">${esc(x.tourist.country || "")} · lang ${esc(x.tourist.language)}</div></div>
+        <div class="text-xs text-slate-400">${esc(x.tourist.country || "")} · ${T("lang")} ${esc(x.tourist.language)}</div></div>
       <button id="close-detail" class="text-slate-400 hover:text-white">✕</button>
     </div>
-    ${x.is_demo ? '<div class="mt-2 text-[11px] bg-amber-500 text-black font-bold rounded px-2 py-0.5">DEMO TRIP — SYNTHETIC DATA</div>' : ""}
-    <div class="mt-2 rounded px-2 py-1 font-bold text-center" style="background:${COLORS[x.color]};color:#000">${x.has_sos ? "🆘 SOS — " : ""}${x.status.toUpperCase()} · level ${x.alert_level}</div>
+    ${x.is_demo ? `<div class="mt-2 text-[11px] bg-amber-500 text-black font-bold rounded px-2 py-0.5">${T("demo_trip")}</div>` : ""}
+    <div class="mt-2 rounded px-2 py-1 font-bold text-center" style="background:${COLORS[x.color]};color:#000">${x.has_sos ? "🆘 SOS — " : ""}${esc(TS(x.status)).toUpperCase()} · ${T("level").toLowerCase()} ${x.alert_level}</div>
     <dl class="mt-3 grid grid-cols-[120px_1fr] gap-y-1 text-xs">
-      <dt class="text-slate-400">Route</dt><dd>${esc(rname(x.route.name))} (${x.route.difficulty}, ${x.route.max_altitude_m} m)</dd>
-      <dt class="text-slate-400">Group</dt><dd>${x.group_size} ${x.group_members.length ? "· " + x.group_members.map((g) => esc(g.name)).join(", ") : ""}</dd>
-      <dt class="text-slate-400">Experience</dt><dd>${x.tourist.experience_level}, fitness ${x.tourist.fitness_level}, ${x.tourist.days_in_kyrgyzstan} d in KG${x.tourist.previous_altitude_experience ? ", has altitude exp." : ", no altitude exp."}</dd>
-      <dt class="text-slate-400">Started</dt><dd>${t(x.start_time)}</dd>
-      <dt class="text-slate-400">Expected back</dt><dd>${t(x.expected_return_time)}${x.overdue_minutes ? ` <span class="text-red-300">(+${x.is_demo ? x.simulated_overdue_minutes + " sim." : x.overdue_minutes} min)</span>` : ""}</dd>
-      <dt class="text-slate-400">Coordinates</dt><dd class="font-mono">${loc ? `${loc.lat.toFixed(5)}, ${loc.lon.toFixed(5)}${loc.altitude_m ? " · " + Math.round(loc.altitude_m) + " m" : ""}` : "no GPS fix"}</dd>
-      <dt class="text-slate-400">Signal time</dt><dd>${t(x.last_location_at)}</dd>
-      <dt class="text-slate-400">Battery</dt><dd>${loc && loc.battery_pct != null ? loc.battery_pct + "%" : "—"}</dd>
-      <dt class="text-slate-400">Phone</dt><dd>${esc(x.tourist.phone)}</dd>
-      <dt class="text-slate-400">Emergency contact</dt><dd>${esc(x.tourist.emergency_contact_name || "—")} ${esc(x.tourist.emergency_contact_phone || "")}</dd>
-      <dt class="text-slate-400">Medical info</dt><dd class="text-amber-200">${esc(x.tourist.medical_info || "—")}</dd>
-      <dt class="text-slate-400">Offline pack</dt><dd>${x.offline_package_downloaded ? "downloaded ✅" : "not downloaded"}</dd>
+      <dt class="text-slate-400">${T("route")}</dt><dd>${esc(rname(x.route.name))} (${T("diff_" + x.route.difficulty)}, ${x.route.max_altitude_m} m)</dd>
+      <dt class="text-slate-400">${T("group")}</dt><dd>${x.group_size} ${x.group_members.length ? "· " + x.group_members.map((g) => esc(g.name)).join(", ") : ""}</dd>
+      <dt class="text-slate-400">${T("experience")}</dt><dd>${T("exp_" + x.tourist.experience_level)}, ${T("fitness")} ${T("fit_" + x.tourist.fitness_level)}, ${x.tourist.days_in_kyrgyzstan} ${T("days_in_kg")}, ${x.tourist.previous_altitude_experience ? T("has_alt") : T("no_alt")}</dd>
+      <dt class="text-slate-400">${T("started")}</dt><dd>${t(x.start_time)}</dd>
+      <dt class="text-slate-400">${T("expected_back")}</dt><dd>${t(x.expected_return_time)}${x.overdue_minutes ? ` <span class="text-red-300">(+${x.is_demo ? x.simulated_overdue_minutes + " " + T("sim") : x.overdue_minutes} ${T("min")})</span>` : ""}</dd>
+      <dt class="text-slate-400">${T("coordinates")}</dt><dd class="font-mono">${loc ? `${loc.lat.toFixed(5)}, ${loc.lon.toFixed(5)}${loc.altitude_m ? " · " + Math.round(loc.altitude_m) + " m" : ""}` : T("no_gps")}</dd>
+      <dt class="text-slate-400">${T("signal_time")}</dt><dd>${t(x.last_location_at)}${loc && loc.source ? ` <span class="text-slate-500">(${esc(loc.source)})</span>` : ""}</dd>
+      <dt class="text-slate-400">${T("battery")}</dt><dd>${loc && loc.battery_pct != null ? loc.battery_pct + "%" : "—"}</dd>
+      <dt class="text-slate-400">${T("phone")}</dt><dd>${esc(x.tourist.phone)}</dd>
+      <dt class="text-slate-400">${T("emergency_contact")}</dt><dd>${esc(x.tourist.emergency_contact_name || "—")} ${esc(x.tourist.emergency_contact_phone || "")}</dd>
+      <dt class="text-slate-400">${T("trip_contact")}</dt><dd>${x.emergency_telegram_linked ? T("linked") : T("not_linked")}</dd>
+      ${x.telegram_username ? `<dt class="text-slate-400">${T("telegram")}</dt><dd><a class="text-sky-300 underline" target="_blank" rel="noopener" href="https://t.me/${encodeURIComponent(x.telegram_username)}">@${esc(x.telegram_username)}</a></dd>` : ""}
+      <dt class="text-slate-400">${T("medical_info")}</dt><dd class="text-amber-200">${esc(x.tourist.medical_info || "—")}</dd>
+      <dt class="text-slate-400">${T("offline_pack")}</dt><dd>${x.offline_package_downloaded ? T("downloaded") : T("not_downloaded")}</dd>
     </dl>
-    <div class="mt-3 space-y-1">${x.alerts.map((a) => `<div class="text-xs rounded bg-slate-800 px-2 py-1">${a.type === "sos" ? "🆘 SOS" : "Level " + a.level} · ${a.status} · ${t(a.created_at)}${a.acknowledged_by ? " · " + esc(a.acknowledged_by) : ""}</div>`).join("")}</div>
+    ${(x.checkpoints || []).length ? `<div class="mt-3 text-[11px] uppercase tracking-wider text-slate-400">${T("checkpoints")}</div>
+    <div class="mt-1 space-y-1">${x.checkpoints.map((c) => `<div class="text-xs rounded px-2 py-1 ${c.status === "missed" ? "bg-orange-900/70 border border-orange-500" : "bg-slate-800"}">
+      📍 <b>${esc(rname(c.name))}</b> · ${T("cp_" + c.status)} · ${T("cp_expected")} ${t(c.expected_at)} · ${c.has_signal ? "📶 " + T("cp_signal") : "🚫 " + T("cp_no_signal")}</div>`).join("")}</div>` : ""}
+    <div class="mt-3 space-y-1">${x.alerts.map((a) => `<div class="text-xs rounded bg-slate-800 px-2 py-1">${alertTitle(a)} · ${T(a.status)} · ${t(a.created_at)}${a.acknowledged_by ? " · " + esc(a.acknowledged_by) : ""}</div>`).join("")}</div>
     <div class="mt-3 flex gap-2">
-      ${openAlert ? `<button class="flex-1 rounded bg-red-600 hover:bg-red-500 font-bold py-1.5" data-ack="${openAlert.id}">Acknowledge</button>` : ""}
-      <button id="fly-btn" class="flex-1 rounded bg-sky-700 hover:bg-sky-600 py-1.5">Fly to</button>
-      <a class="rounded bg-slate-700 hover:bg-slate-600 py-1.5 px-2" target="_blank" href="/trip/${encodeURIComponent(x.share_token)}">Public page</a>
+      ${openAlert ? `<button class="flex-1 rounded bg-red-600 hover:bg-red-500 font-bold py-1.5" data-ack="${openAlert.id}">${T("ack")}</button>` : ""}
+      <button id="fly-btn" class="flex-1 rounded bg-sky-700 hover:bg-sky-600 py-1.5">${T("fly_to")}</button>
+      <a class="rounded bg-slate-700 hover:bg-slate-600 py-1.5 px-2" target="_blank" href="/trip/${encodeURIComponent(x.share_token)}">${T("public_page")}</a>
     </div>`;
   box.classList.remove("hidden");
   document.getElementById("close-detail").onclick = () => { selectedTrip = null; renderAll(); };
@@ -234,7 +375,7 @@ async function refresh() {
     const data = await api(`/api/rescue/overview?include_demo=${document.getElementById("show-demo").checked}`);
     state = data;
     renderStats(data.stats);
-    document.getElementById("updated").textContent = new Date().toLocaleTimeString();
+    document.getElementById("updated").textContent = new Date().toLocaleTimeString(LOCALE());
     // fly automatically to brand-new level-3 / SOS alerts
     const ids = new Set(data.alerts.map((a) => a.id));
     if (seenAlerts) {
@@ -261,8 +402,9 @@ if (sim) sim.onclick = async () => {
   select(r.trip.id, true);
 };
 const rst = document.getElementById("btn-reset");
-if (rst) rst.onclick = async () => { if (confirm("Delete all DEMO trips?")) { await api("/api/demo/reset", { method: "POST" }); selectedTrip = null; await refresh(); } };
+if (rst) rst.onclick = async () => { if (confirm(T("reset_confirm"))) { await api("/api/demo/reset", { method: "POST" }); selectedTrip = null; await refresh(); } };
 
+applyI18n();
 map.on("load", () => { loadRoutes().catch(console.warn); refresh(); });
 setInterval(refresh, 5000);
 </script>

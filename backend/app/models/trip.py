@@ -44,6 +44,15 @@ class Trip(Base):
     last_location_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_check_in_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    # Personal emergency contact of THIS trip: a relative/friend who opened
+    # t.me/<bot>?start=watch_<share_token> (or whose chat id the tourist typed in).
+    emergency_telegram_chat_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Opt-in community safety ("Nearby hikers").
+    telegram_username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    share_location_nearby: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Signal checkpoints (intermediate geofence gates), copied from the route on creation:
+    # [{"id","name","lat","lon","radius_m","expected_minutes_from_start","has_signal","status",...}]
+    checkpoints: Mapped[list | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 

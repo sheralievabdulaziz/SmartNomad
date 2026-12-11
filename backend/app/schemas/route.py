@@ -35,5 +35,6 @@ class RouteDetail(RouteSummary):
     elevation_profile: list
     waypoints: list
     no_signal_zones: list
+    checkpoints: list | None = None
     hazards: dict
     data_source: str

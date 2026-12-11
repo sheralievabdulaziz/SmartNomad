@@ -16,7 +16,7 @@ from app.config import get_settings
 from app.database import get_db
 from app.models import Alert, AlertStatus, LocationUpdate, Route, Trip, TripStatus
 from app.security.rescue_auth import COOKIE_NAME, check_password, current_rescuer, make_session, require_rescuer
-from app.services import safety_engine
+from app.services import checkpoints, safety_engine
 from app.utils import iso_utc, utcnow
 
 from .templating import templates
@@ -92,6 +92,7 @@ def _trip_dict(db: Session, t: Trip) -> dict:
     u = t.user
     open_alerts = [a for a in t.alerts if a.status != AlertStatus.RESOLVED]
     has_sos = any(a.type == "sos" for a in open_alerts)
+    has_checkpoint = any(a.type == "checkpoint" for a in open_alerts)
     track = db.scalars(
         select(LocationUpdate).where(LocationUpdate.trip_id == t.id).order_by(LocationUpdate.recorded_at.desc()).limit(300)
     ).all()
@@ -99,9 +100,11 @@ def _trip_dict(db: Session, t: Trip) -> dict:
     return {
         "id": t.id,
         "status": t.status,
-        "color": "red" if has_sos else STATUS_COLOR.get(t.status, "gray"),
+        "color": "red" if has_sos else (
+            "orange" if has_checkpoint and t.status == TripStatus.ACTIVE else STATUS_COLOR.get(t.status, "gray")),
         "is_demo": t.is_demo,
         "has_sos": has_sos,
+        "has_missed_checkpoint": has_checkpoint,
         "alert_level": max((a.level for a in open_alerts), default=0),
         "share_token": t.share_token,
         "tourist": {
@@ -113,6 +116,9 @@ def _trip_dict(db: Session, t: Trip) -> dict:
         },
         "group_size": t.group_size,
         "group_members": t.group_members,
+        "emergency_telegram_linked": bool(t.emergency_telegram_chat_id),
+        "telegram_username": t.telegram_username,
+        "checkpoints": checkpoints.public_view(t),
         "route": {
             "id": t.route.id, "name": t.route.name, "difficulty": t.route.difficulty,
             "max_altitude_m": t.route.max_altitude_m, "bbox": t.route.bbox, "disclaimer": t.route.disclaimer,
@@ -159,7 +165,8 @@ def overview(
     )
     stats = {
         "active": sum(t["status"] == TripStatus.ACTIVE and not t["has_sos"] for t in trips),
-        "overdue": sum(t["status"] in TripStatus.OVERDUE and not t["has_sos"] for t in trips),
+        "overdue": sum((t["status"] in TripStatus.OVERDUE or t["has_missed_checkpoint"]) and not t["has_sos"]
+                       for t in trips),
         "sos": sum(t["has_sos"] for t in trips),
         "level3": sum(t["alert_level"] >= 3 for t in trips),
         "unacknowledged": sum(a["status"] == AlertStatus.OPEN and a["level"] >= 3 for a in alerts),

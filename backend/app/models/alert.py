@@ -12,6 +12,7 @@ from app.utils import utcnow
 class AlertType:
     OVERDUE = "overdue"
     SOS = "sos"
+    CHECKPOINT = "checkpoint"  # missed Signal Checkpoint (early segment-overdue alert)
 
 
 class AlertStatus:

@@ -1,6 +1,6 @@
-from app.api import ai, auth, demo, health, public, rescue, routes, telegram, tools_api, trips
+from app.api import ai, auth, demo, health, public, rescue, routes, sms, telegram, tools_api, trips
 
 ROUTERS = [
     health.router, auth.router, ai.router, routes.router, trips.router, telegram.router, demo.router,
-    public.router, rescue.pages, rescue.api, tools_api.router,
+    public.router, rescue.pages, rescue.api, tools_api.router, sms.router,
 ]

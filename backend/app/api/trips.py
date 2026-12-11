@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -16,6 +16,7 @@ from app.schemas.trip import (
     SyncResponse,
     TripCreate,
     TripOut,
+    TripUpdate,
 )
 from app.security.deps import get_current_user
 from app.services import sync as sync_service
@@ -41,9 +42,30 @@ def my_trips(user: User = Depends(get_current_user), db: Session = Depends(get_d
     return [svc.trip_out(t) for t in svc.list_user_trips(db, user)]
 
 
+@router.get("/trips/nearby")
+def nearby_hikers(
+    lat: float = Query(ge=-90, le=90),
+    lon: float = Query(ge=-180, le=180),
+    radius_km: float = Query(default=10, gt=0, le=50),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Opt-in community safety: active hikers within `radius_km` who enabled `share_location_nearby`."""
+    hikers = svc.nearby(db, user, lat, lon, radius_km)
+    return {"count": len(hikers), "radius_km": radius_km, "hikers": hikers}
+
+
 @router.get("/trips/{trip_id}", response_model=TripOut)
 def get_trip(trip_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return svc.trip_out(svc.get_user_trip(db, user, trip_id))
+
+
+@router.patch("/trips/{trip_id}", response_model=TripOut)
+def update(trip_id: int, body: TripUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Set / clear the trip's emergency Telegram chat id, Telegram username and nearby-hikers opt-in."""
+    trip = svc.get_user_trip(db, user, trip_id)
+    svc.update_trip(db, trip, body)
+    return _done(db, trip)
 
 
 @router.post("/trips/{trip_id}/start", response_model=TripOut)

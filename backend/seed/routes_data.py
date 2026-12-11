@@ -97,6 +97,10 @@ def build_route(spec: dict) -> dict:
             }
         )
 
+    checkpoints = [
+        {"id": f"{spec['slug']}-cp{i + 1}", "radius_m": 300, "status": "pending", **cp}
+        for i, cp in enumerate(spec.get("checkpoints", []))
+    ]
     first, last = spec["vertices"][0], spec["vertices"][-1]
     altitudes = [p[2] for p in pts]
     return {
@@ -121,6 +125,7 @@ def build_route(spec: dict) -> dict:
         "elevation_profile": profile,
         "waypoints": waypoints,
         "no_signal_zones": zones,
+        "checkpoints": checkpoints,
         "hazards": spec["hazards"],
         "is_demo_route": True,
         "data_source": DISCLAIMER + " — approximate sketch from key points, no verified GPX",
@@ -169,6 +174,14 @@ ROUTE_SPECS: list[dict] = [
             {"lat": 42.5450, "lon": 74.5020, "radius_km": 0.6,
              "name": _t("Шаркыратма жанында байланыш жок", "Нет связи у водопада", "No signal near the waterfall")},
         ],
+        "checkpoints": [
+            {"name": _t("Булак", "Родник", "Spring"), "lat": 42.5590, "lon": 74.4890,
+             "expected_minutes_from_start": 50, "has_signal": True},
+            {"name": _t("Таш кулоо зонасы", "Камнепадный участок", "Rockfall zone"), "lat": 42.5508, "lon": 74.4968,
+             "expected_minutes_from_start": 100, "has_signal": True},
+            {"name": _t("Ак-Сай шаркыратмасы", "Водопад Ак-Сай", "Ak-Sai waterfall"), "lat": 42.5425,
+             "lon": 74.5040, "expected_minutes_from_start": 150, "has_signal": False},
+        ],
         "hazards": {
             "ky": ["Таш кулоо", "Тез өзгөргөн аба ырайы", "Тайгак таштар"],
             "ru": ["Камнепад", "Быстрая смена погоды", "Скользкие камни у водопада"],
@@ -213,6 +226,12 @@ ROUTE_SPECS: list[dict] = [
         "no_signal_zones": [
             {"lat": 42.4100, "lon": 78.5960, "radius_km": 2.5,
              "name": _t("Өрөөндө байланыш жок", "Нет связи в долине", "No signal in the valley")},
+        ],
+        "checkpoints": [
+            {"name": _t("Булак", "Родник", "Spring"), "lat": 42.4520, "lon": 78.5760,
+             "expected_minutes_from_start": 120, "has_signal": True},
+            {"name": _t("Алтын-Арашан лагери", "Лагерь Алтын-Арашан", "Altyn-Arashan camp"), "lat": 42.3810,
+             "lon": 78.6120, "expected_minutes_from_start": 360, "has_signal": True},
         ],
         "hazards": {
             "ky": ["Дарыя кечүү", "Жамгырда тайгак жол", "Түнкүсүн суук"],
@@ -261,6 +280,14 @@ ROUTE_SPECS: list[dict] = [
              "name": _t("Ашууда байланыш жок", "Нет связи на перевале", "No signal on the pass")},
             {"lat": 41.8850, "lon": 75.0700, "radius_km": 3.0,
              "name": _t("Көл жээгинде байланыш начар", "Слабая связь на берегу", "Weak/no signal at the lake")},
+        ],
+        "checkpoints": [
+            {"name": _t("Булак", "Родник", "Spring"), "lat": 41.9750, "lon": 74.9550,
+             "expected_minutes_from_start": 120, "has_signal": True},
+            {"name": _t("Биринчи лагерь", "Первый лагерь", "First camp"), "lat": 41.9580, "lon": 74.9800,
+             "expected_minutes_from_start": 240, "has_signal": True},
+            {"name": _t("Соң-Көл жээги", "Берег Сон-Куля", "Son-Kul shore"), "lat": 41.8800, "lon": 75.0800,
+             "expected_minutes_from_start": 720, "has_signal": False},
         ],
         "hazards": {
             "ky": ["Бийиктик >3000 м", "Күчтүү шамал", "Чагылган", "Түнкүсүн 0°C төмөн"],
@@ -319,6 +346,14 @@ ROUTE_SPECS: list[dict] = [
             {"lat": 42.3250, "lon": 78.5550, "radius_km": 3.0,
              "name": _t("Көл жана ашууда байланыш жок", "Нет связи у озера и на перевале",
                         "No signal at the lake and the pass")},
+        ],
+        "checkpoints": [
+            {"name": _t("Биринчи лагерь", "Первый лагерь", "First camp"), "lat": 42.3800, "lon": 78.4800,
+             "expected_minutes_from_start": 240, "has_signal": True},
+            {"name": _t("Ала-Көл жанындагы лагерь", "Лагерь у Ала-Куля", "Ala-Kul camp"), "lat": 42.3200,
+             "lon": 78.5420, "expected_minutes_from_start": 600, "has_signal": False},
+            {"name": _t("Алтын-Арашан", "Алтын-Арашан", "Altyn-Arashan"), "lat": 42.3810, "lon": 78.6120,
+             "expected_minutes_from_start": 1080, "has_signal": True},
         ],
         "hazards": {
             "ky": ["Бийиктик ~3900 м", "Июлга чейин кар", "Таш кулоо", "Тоо оорусу", "Тез суук"],

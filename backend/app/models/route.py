@@ -37,6 +37,8 @@ class Route(Base):
     elevation_profile: Mapped[list] = mapped_column(JSON)  # [{"distance_km","altitude_m"}]
     waypoints: Mapped[list] = mapped_column(JSON)  # water / camp / danger / ...
     no_signal_zones: Mapped[list] = mapped_column(JSON)
+    # Known points with mobile signal where a tourist is expected to pass (Point B of segment A -> B).
+    checkpoints: Mapped[list | None] = mapped_column(JSON, nullable=True)
     hazards: Mapped[dict] = mapped_column(JSON)  # {"ky": [...], "ru": [...], "en": [...]}
     is_demo_route: Mapped[bool] = mapped_column(Boolean, default=True)
     data_source: Mapped[str] = mapped_column(String(255), default=DEMO_ROUTE_DISCLAIMER)

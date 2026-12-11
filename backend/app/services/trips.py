@@ -9,9 +9,9 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import LocationUpdate, Route, Trip, TripStatus, User
-from app.schemas.trip import AlertOut, ExtendIn, LocationIn, TripCreate, TripOut
-from app.services import safety_engine
-from app.utils import iso_utc, utcnow
+from app.schemas.trip import AlertOut, ExtendIn, LocationIn, TripCreate, TripOut, TripUpdate
+from app.services import checkpoints, safety_engine, telegram
+from app.utils import haversine_km, iso_utc, utcnow
 
 
 def trip_out(trip: Trip) -> TripOut:
@@ -23,6 +23,10 @@ def trip_out(trip: Trip) -> TripOut:
     out.escalation = {k: iso_utc(v) for k, v in sched.items()}
     out.escalation["time_scale"] = safety_engine.time_scale(trip)
     out.alerts = [AlertOut.model_validate(a) for a in trip.alerts]
+    out.emergency_contact_linked = bool(trip.emergency_telegram_chat_id)
+    out.telegram_watch_link = telegram.watch_link(trip.share_token)
+    out.share_location_nearby = bool(trip.share_location_nearby)
+    out.checkpoints = checkpoints.public_view(trip, trip.user.language)
     return out
 
 
@@ -48,7 +52,14 @@ def create_trip(db: Session, user: User, body: TripCreate) -> Trip:
         user_id=user.id, route_id=route.id, group_size=max(body.group_size, len(members) or 1),
         group_members=members, start_time=start, expected_return_time=body.expected_return_time,
         notes=body.notes, status=TripStatus.DRAFT, is_demo=user.is_demo,
+        emergency_telegram_chat_id=body.emergency_telegram_chat_id,
+        telegram_username=body.telegram_username,
+        share_location_nearby=body.share_location_nearby,
+        checkpoints=checkpoints.init_for_trip(route, body.checkpoints, start, body.expected_return_time),
     )
+    token = body.client_share_token
+    if token and db.scalar(select(Trip.id).where(Trip.share_token == token)) is None:
+        trip.share_token = token  # otherwise the server-generated token is used (the app adopts it)
     db.add(trip)
     db.flush()
     if body.start_now:
@@ -56,6 +67,58 @@ def create_trip(db: Session, user: User, body: TripCreate) -> Trip:
     db.commit()
     db.refresh(trip)
     return trip
+
+
+def update_trip(db: Session, trip: Trip, body: TripUpdate) -> Trip:
+    """Change the trip's emergency Telegram contact / nearby-hikers settings (any status)."""
+    sent = body.model_fields_set
+    if "emergency_telegram_chat_id" in sent:
+        trip.emergency_telegram_chat_id = body.emergency_telegram_chat_id
+    if "telegram_username" in sent:
+        trip.telegram_username = body.telegram_username
+    if "share_location_nearby" in sent and body.share_location_nearby is not None:
+        trip.share_location_nearby = body.share_location_nearby
+    return trip
+
+
+def nearby(db: Session, user: User, lat: float, lon: float, radius_km: float, max_age_hours: float = 12,
+           now: datetime | None = None) -> list[dict]:
+    """Opt-in community safety: other in-progress trips that chose to share their position with nearby
+    hikers. Positions are rounded to ~100 m; no phone numbers or full names are returned."""
+    now = now or utcnow()
+    q = select(Trip).where(
+        Trip.status.in_(TripStatus.IN_PROGRESS),
+        Trip.share_location_nearby.is_(True),
+        Trip.user_id != user.id,
+        Trip.last_location_at.is_not(None),
+        Trip.last_location_at >= now - timedelta(hours=max_age_hours),
+    )
+    out = []
+    for t in db.scalars(q):
+        loc = t.last_known_location or {}
+        if loc.get("lat") is None:
+            continue
+        d = haversine_km(lat, lon, loc["lat"], loc["lon"])
+        if d > radius_km:
+            continue
+        lang = user.language if user.language in ("ky", "ru", "en") else "en"
+        out.append({
+            "trip_id": t.id,
+            "name": (t.user.name or "Hiker").split()[0],
+            "telegram_username": t.telegram_username,
+            "telegram_url": f"https://t.me/{t.telegram_username}" if t.telegram_username else None,
+            "route_name": t.route.name.get(lang) or t.route.name.get("en"),
+            "group_size": t.group_size,
+            "lat": round(loc["lat"], 3),
+            "lon": round(loc["lon"], 3),
+            "altitude_m": loc.get("altitude_m"),
+            "distance_km": round(d, 2),
+            "last_seen_at": iso_utc(t.last_location_at),
+            "needs_help": t.status in TripStatus.OVERDUE,
+            "is_demo": t.is_demo,
+        })
+    out.sort(key=lambda x: x["distance_km"])
+    return out[:50]
 
 
 def start_trip(db: Session, trip: Trip, now: datetime | None = None) -> Trip:
@@ -135,6 +198,7 @@ def add_location(db: Session, trip: Trip, loc: LocationIn, source: str | None = 
             "battery_pct": loc.battery_pct, "received_at": iso_utc(now), "source": upd.source,
         }
         trip.last_location_at = recorded
+    checkpoints.on_location(db, trip, loc.lat, loc.lon, recorded)
     return upd
 
 
