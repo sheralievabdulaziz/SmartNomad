@@ -27,6 +27,9 @@ abstract class VoiceRecorder {
 }
 
 /// Maps dBFS (-60 … 0) to 0 … 1 for the level meter.
+/// 16 kHz × 2 bytes × 0.3 s + header.
+const minWavBytes = 44 + 9600;
+
 double levelFromDb(double db) {
   if (db.isNaN || db.isInfinite) return 0;
   return ((db + 60) / 60).clamp(0.0, 1.0);
@@ -94,7 +97,8 @@ class RecordVoiceRecorder implements VoiceRecorder {
       final p = await _r.stop() ?? _path;
       if (p == null) return null;
       final f = File(p);
-      return await f.exists() && await f.length() > 1000 ? f : null;
+      // 44-byte WAV header + at least ~0.3 s of 16 kHz mono 16-bit audio; less is not worth sending.
+      return await f.exists() && await f.length() > minWavBytes ? f : null;
     } catch (e) {
       debugPrint('record stop failed: $e');
       return null;

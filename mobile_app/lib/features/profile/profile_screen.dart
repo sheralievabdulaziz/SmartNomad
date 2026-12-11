@@ -20,8 +20,47 @@ class ProfileScreen extends ConsumerStatefulWidget {
   ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+class _ProfileScreenState extends ConsumerState<ProfileScreen> with WidgetsBindingObserver {
   bool _busy = false;
+  bool _tgRefreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // The tab was opened: show the links as the server knows them now.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshTelegram());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Back from Telegram (the user or a relative pressed Start in the bot): re-read the status.
+    if (state == AppLifecycleState.resumed) _refreshTelegram();
+  }
+
+  Future<void> _refreshTelegram({bool manual = false}) async {
+    if (!mounted || _tgRefreshing) return;
+    setState(() => _tgRefreshing = true);
+    final ok = await ref.read(profileProvider.notifier).refreshFromServer();
+    if (!mounted) return;
+    setState(() => _tgRefreshing = false);
+    if (manual) {
+      final l = context.l10n;
+      showSnack(context, ok ? l.profileTgUpdated : l.profileTgNoServer, color: ok ? StkColors.success : StkColors.warning);
+    }
+  }
+
+  String _tgStatus(bool linked, String username) {
+    final l = context.l10n;
+    if (!linked) return l.telegramNotLinked;
+    return username.isEmpty ? l.telegramLinked : '${l.telegramLinked} · @$username';
+  }
 
   Future<void> _editServer() async {
     final l = context.l10n;
@@ -212,25 +251,38 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             key: const Key('profile_card_telegram'),
             title: l.profileCardTelegram,
             icon: Icons.telegram,
+            action: _tgRefreshing
+                ? const SizedBox(width: 40, height: 40, child: Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator(strokeWidth: 2)))
+                : IconButton(
+                    key: const Key('profile_tg_refresh'),
+                    tooltip: l.profileTgRefresh,
+                    icon: const Icon(Icons.refresh),
+                    onPressed: () => _refreshTelegram(manual: true),
+                  ),
             children: [
               _StatusRow(
+                key: const Key('profile_tg_contact'),
                 icon: p?.telegramContactLinked == true ? Icons.check_circle : Icons.link_off,
                 color: p?.telegramContactLinked == true ? StkColors.success : StkColors.warning,
                 title: l.profileTgContact,
-                trailing: p?.telegramContactLinked == true ? l.telegramLinked : l.telegramNotLinked,
+                trailing: _tgStatus(p?.telegramContactLinked == true, p?.telegramContactUsername ?? ''),
               ),
               const SizedBox(height: 8),
               _StatusRow(
+                key: const Key('profile_tg_self'),
                 icon: p?.telegramSelfLinked == true ? Icons.check_circle : Icons.link_off,
                 color: p?.telegramSelfLinked == true ? StkColors.success : StkColors.warning,
                 title: l.profileTgSelf,
-                trailing: p?.telegramSelfLinked == true ? l.telegramLinked : l.telegramNotLinked,
+                trailing: _tgStatus(p?.telegramSelfLinked == true, p?.telegramSelfUsername ?? ''),
               ),
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.tonalIcon(
-                  onPressed: () => context.push('/profile/edit'),
+                  onPressed: () async {
+                    await context.push('/profile/edit');
+                    _refreshTelegram();
+                  },
                   icon: const Icon(Icons.telegram),
                   label: Text(l.profileTgManage),
                 ),
@@ -367,10 +419,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
 /// One of the profile's settings groups: a card with a title and 16 px padding.
 class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({super.key, required this.title, required this.icon, required this.children});
+  const _ProfileCard({super.key, required this.title, required this.icon, required this.children, this.action});
   final String title;
   final IconData icon;
   final List<Widget> children;
+
+  /// Small button at the end of the header (e.g. refresh).
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -384,6 +439,7 @@ class _ProfileCard extends StatelessWidget {
               Expanded(
                 child: Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
               ),
+              ?action,
             ]),
             const SizedBox(height: 12),
             ...children,

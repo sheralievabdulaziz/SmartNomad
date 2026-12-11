@@ -30,8 +30,24 @@ def _token_response(user: User) -> TokenResponse:
     return TokenResponse(access_token=token, expires_in=expires_in, user=UserOut.from_user(user))
 
 
+def _phone_variants(phone: str) -> list[str]:
+    """Accounts made by older app versions may hold the number without "+" or with the 0 trunk prefix."""
+    digits = phone.lstrip("+")
+    out = [phone, digits, "+" + digits]
+    if digits.startswith("996"):
+        out.append("0" + digits[3:])
+    return list(dict.fromkeys(out))
+
+
 def _find_user(db: Session, phone: str | None, device_id: str | None) -> User | None:
-    user = db.scalar(select(User).where(User.phone == phone)) if phone else None
+    user = None
+    if phone:
+        user = db.scalar(select(User).where(User.phone == phone))
+        if user is None:
+            # Same person, number stored in another format: prefer the account that has Telegram linked.
+            same = db.scalars(select(User).where(User.phone.in_(_phone_variants(phone)))).all()
+            if same:
+                user = max(same, key=lambda u: (bool(u.telegram_chat_id or u.emergency_contact_telegram_chat_id), u.id))
     if user is None and device_id:
         user = db.scalar(select(User).where(User.device_id == device_id).order_by(User.id.desc()))
         if user is None:

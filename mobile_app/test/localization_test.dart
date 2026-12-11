@@ -37,7 +37,7 @@ void main() {
   });
 
   test('Kyrgyz and Russian are really translated (not copies of English)', () {
-    const allowedSame = {'appTitle', 'badgeName', 'demoGpsToggle', 'mapAttribution', 'map2D', 'map3D', 'tripSos', 'tripGps', 'qActionSos', 'profileTelegram', 'weatherRange'};
+    const allowedSame = {'appTitle', 'badgeName', 'demoGpsToggle', 'mapAttribution', 'map2D', 'map3D', 'tripSos', 'tripGps', 'qActionSos', 'profileTelegram', 'weatherRange', 'chatSourceGemini'};
     for (final l in langs) {
       final arb = _arb(l);
       final same = _messageKeys(en).where((k) => arb[k] == en[k] && !allowedSame.contains(k)).toList();

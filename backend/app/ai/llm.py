@@ -30,7 +30,9 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 
 class LLMError(RuntimeError):
-    pass
+    def __init__(self, message: str = "", status: int | None = None):
+        super().__init__(message)
+        self.status = status  # upstream HTTP status (None: transport error / bad answer)
 
 
 class ClaudeEngine:
@@ -153,6 +155,11 @@ def get_speech_engine():
 
         _speech_engine = GeminiEngine(timeout=max(60.0, float(s.llm_timeout_seconds)))
     return _speech_engine
+
+
+def get_gemini_engine():
+    """The Gemini engine used for the guide chat and voice translation (None without a Gemini key)."""
+    return get_speech_engine()
 
 
 def set_speech_engine(engine) -> None:

@@ -15,6 +15,11 @@ HELP = (
 )
 
 
+def _username(who: dict) -> str | None:
+    name = (who.get("username") or "").strip().lstrip("@")
+    return name[:64] or None
+
+
 def process_update(db: Session, update: dict) -> dict:
     msg = update.get("message") or update.get("edited_message") or {}
     text = (msg.get("text") or "").strip()
@@ -40,11 +45,14 @@ def process_update(db: Session, update: dict) -> dict:
     if user is None:
         telegram.send_message(chat_id, HELP)
         return {"handled": False, "reason": "unknown code"}
+    username = _username(msg.get("from") or msg.get("chat") or {})
     if role == "emergency_contact":
         user.emergency_contact_telegram_chat_id = chat_id
+        user.emergency_contact_telegram_username = username
         reply = messages.render("linked_contact", user.language, name=user.name)
     else:
         user.telegram_chat_id = chat_id
+        user.telegram_username = username
         reply = messages.render("linked_self", user.language, name=user.name)
     db.commit()
     telegram.send_message(chat_id, reply)
@@ -61,6 +69,11 @@ def _link_watcher(db: Session, chat_id: str, token: str, sender: dict) -> dict:
         telegram.send_message(chat_id, messages.render("watch_unknown", lang if lang in ("ky", "ru") else "en"))
         return {"handled": False, "reason": "unknown trip"}
     trip.emergency_telegram_chat_id = chat_id
+    owner = trip.user
+    if owner is not None and not owner.emergency_contact_telegram_chat_id:
+        # The first relative who follows a trip also becomes the profile's emergency contact.
+        owner.emergency_contact_telegram_chat_id = chat_id
+        owner.emergency_contact_telegram_username = _username(sender)
     db.commit()
     lang = trip.user.language
     telegram.send_message(chat_id, messages.render("linked_watch", lang, **_ctx(trip)))

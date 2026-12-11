@@ -25,6 +25,8 @@ class UserProfile {
     this.serverUserId,
     this.telegramContactLinked = false,
     this.telegramSelfLinked = false,
+    this.telegramSelfUsername = '',
+    this.telegramContactUsername = '',
   });
 
   final String name;
@@ -48,6 +50,10 @@ class UserProfile {
   final int? serverUserId;
   final bool telegramContactLinked;
   final bool telegramSelfLinked;
+
+  /// @usernames reported by the server for the linked chats ('' when unknown).
+  final String telegramSelfUsername;
+  final String telegramContactUsername;
 
   bool get isComplete => name.trim().isNotEmpty && phone.trim().isNotEmpty;
   bool get pledgeAccepted => pledgeAcceptedAt != null;
@@ -109,6 +115,8 @@ class UserProfile {
     int? serverUserId,
     bool? telegramContactLinked,
     bool? telegramSelfLinked,
+    String? telegramSelfUsername,
+    String? telegramContactUsername,
   }) =>
       UserProfile(
         name: name ?? this.name,
@@ -132,6 +140,8 @@ class UserProfile {
         serverUserId: serverUserId ?? this.serverUserId,
         telegramContactLinked: telegramContactLinked ?? this.telegramContactLinked,
         telegramSelfLinked: telegramSelfLinked ?? this.telegramSelfLinked,
+        telegramSelfUsername: telegramSelfUsername ?? this.telegramSelfUsername,
+        telegramContactUsername: telegramContactUsername ?? this.telegramContactUsername,
       );
 
   /// Non-sensitive part (SharedPreferences). Medical fields are stored in secure storage.
@@ -153,6 +163,8 @@ class UserProfile {
         'serverUserId': serverUserId,
         'telegramContactLinked': telegramContactLinked,
         'telegramSelfLinked': telegramSelfLinked,
+        'telegramSelfUsername': telegramSelfUsername,
+        'telegramContactUsername': telegramContactUsername,
       };
 
   Map<String, String> medicalJson() =>
@@ -180,6 +192,8 @@ class UserProfile {
         serverUserId: (j['serverUserId'] as num?)?.toInt(),
         telegramContactLinked: j['telegramContactLinked'] == true,
         telegramSelfLinked: j['telegramSelfLinked'] == true,
+        telegramSelfUsername: j['telegramSelfUsername'] as String? ?? '',
+        telegramContactUsername: j['telegramContactUsername'] as String? ?? '',
       );
 
   String encode() => jsonEncode(toJson());

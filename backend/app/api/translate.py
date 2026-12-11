@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import logging
+import math
+import struct
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
@@ -29,6 +31,47 @@ def audio_mime(filename: str | None, content_type: str | None) -> str | None:
         return ct
     ext = (filename or "").rsplit(".", 1)[-1].lower() if filename and "." in filename else ""
     return MIME_BY_EXT.get(ext)
+
+
+MIN_SPEECH_SECONDS = 0.35
+SILENCE_PEAK = 400  # 16-bit samples: speech peaks are in the thousands; below ~-38 dBFS is room noise
+
+
+def wav_stats(data: bytes) -> dict | None:
+    """Duration / loudness of a PCM WAV (None when it is not a plain PCM WAV we can read)."""
+    if len(data) < 44 or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        return None
+    pos, fmt, pcm = 12, None, None
+    while pos + 8 <= len(data):
+        cid, size = data[pos:pos + 4], struct.unpack_from("<I", data, pos + 4)[0]
+        body = pos + 8
+        if cid == b"fmt " and size >= 16:
+            fmt = struct.unpack_from("<HHIIHH", data, body)
+        elif cid == b"data":
+            # Some recorders leave the size at 0 or 0xFFFFFFFF while streaming: take the rest of the file.
+            end = len(data) if size in (0, 0xFFFFFFFF) else min(len(data), body + size)
+            pcm = data[body:end]
+            break
+        pos = body + size + (size & 1)
+    if fmt is None or pcm is None:
+        return None
+    audio_format, channels, rate, _, _, bits = fmt
+    if audio_format != 1 or bits != 16 or not channels or not rate:
+        return None
+    n = len(pcm) // 2
+    duration = n / (rate * channels)
+    if n == 0:
+        return {"duration": 0.0, "peak": 0, "rms": 0.0}
+    step = max(1, n // 48000)  # sample at most ~48k values: fast even for 30 s
+    samples = struct.unpack_from(f"<{n}h", pcm, 0)[::step]
+    peak = max(abs(v) for v in samples)
+    rms = math.sqrt(sum(v * v for v in samples) / len(samples))
+    return {"duration": duration, "peak": peak, "rms": rms}
+
+
+def _no_speech(target_lang: str, src: str | None, reason: str) -> dict:
+    return {"recognized_text": "", "translated_text": "", "detected_lang": "unknown", "source_lang": src or "unknown",
+            "target_lang": target_lang, "engine": "gemini", "no_speech": True, "reason": reason, "important": False}
 
 
 def _with_phrasebook(result: dict, target_lang: str) -> dict:
@@ -62,8 +105,14 @@ async def translate_audio(
     if len(data) > MAX_AUDIO_BYTES:
         raise HTTPException(413, "Audio is too long (max 10 MB)")
     if len(data) < 200:
-        raise HTTPException(422, "Audio is empty")
+        raise HTTPException(422, {"code": "audio_empty", "message": "Audio is empty: hold the button while you speak."})
     src = source_lang if source_lang in LANGS else None
+    stats = wav_stats(data) if mime == "audio/wav" else None
+    # Too short or silent: answer "no speech" at once instead of asking Gemini (which may fail on it).
+    if stats is not None and stats["duration"] < MIN_SPEECH_SECONDS:
+        return _no_speech(target_lang, src, "too_short")
+    if stats is not None and stats["peak"] < SILENCE_PEAK:
+        return _no_speech(target_lang, src, "silence")
     engine = get_speech_engine()
     if engine is None:
         raise HTTPException(503, {"code": "speech_unavailable",
@@ -72,9 +121,20 @@ async def translate_audio(
         res = engine.speech_translate(data, mime, target_lang, src)
     except LLMError as exc:
         log.warning("speech translate failed: %s", exc)
-        raise HTTPException(502, {"code": "speech_failed", "message": "Speech service is unavailable, try again."}) from None
+        if exc.status == 400:  # Gemini could not decode this audio: tell the app to record again
+            return _no_speech(target_lang, src, "unreadable")
+        if exc.status in (401, 403):
+            raise HTTPException(503, {"code": "speech_unavailable",
+                                      "message": "The Gemini key in LLM_API_KEY was rejected."}) from None
+        raise HTTPException(503, {"code": "speech_busy",
+                                  "message": "Speech service is busy, try again in a minute."}) from None
+    reason = res.pop("reason", None)
     res = {**res, "source_lang": src or res["detected_lang"], "target_lang": target_lang, "engine": "gemini",
            "no_speech": not res["recognized_text"]}
+    if res["no_speech"]:
+        res["reason"] = reason or "silence"
+    if stats is not None:
+        res["duration_s"] = round(stats["duration"], 2)
     if res["detected_lang"] == target_lang and res["recognized_text"] and not res["translated_text"]:
         res["translated_text"] = res["recognized_text"]
     return _with_phrasebook(res, target_lang)

@@ -8,8 +8,11 @@ import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import '../../data/api_client.dart';
 import '../../services/emergency_phrases.dart';
+import '../../services/offline_knowledge.dart';
 import '../../services/phrasebook.dart';
 import '../../state/providers.dart';
+import '../../state/settings.dart';
+import '../../state/trip.dart';
 import '../../widgets/common.dart';
 import '../../widgets/mic_button.dart';
 import '../../widgets/voice_record_button.dart';
@@ -77,14 +80,9 @@ class _ChatTabState extends ConsumerState<ChatTab> {
     }
   }
 
-  String _offlineAnswer(String intent) {
+  String _sourceLabel(ChatEntry e) {
     final l = context.l10n;
-    return switch (intent) {
-      'emergency' => l.offlineAnswerEmergency,
-      'altitude' => l.offlineAnswerAltitude,
-      'packing' => l.offlineAnswerPacking,
-      _ => l.offlineAnswerDefault,
-    };
+    return e.source == ChatSource.gemini ? l.chatSourceGemini : l.chatSourceOffline;
   }
 
   @override
@@ -93,6 +91,9 @@ class _ChatTabState extends ConsumerState<ChatTab> {
     final entries = ref.watch(chatProvider);
     final busy = ref.read(chatProvider.notifier).busy;
     final online = ref.watch(isOnlineProvider);
+    final routes = ref.watch(routesProvider).value;
+    final routeId = ref.watch(tripProvider)?.routeId ?? ref.watch(settingsProvider.select((s) => s.selectedRouteId));
+    final routeName = routeId == null ? null : routes?.byId(routeId)?.name(context.contentLang);
     return Column(children: [
       if (!online) InfoBanner(text: l.assistantOffline, color: StkColors.warning, icon: Icons.wifi_off),
       Expanded(
@@ -101,14 +102,30 @@ class _ChatTabState extends ConsumerState<ChatTab> {
           for (final e in entries) ...[
             _Bubble(
               fromUser: e.fromUser,
-              text: e.offline ? _offlineAnswer(e.text) : e.text,
-              footer: e.response == null ? null : l.assistantEngine(engineLabel(e.response!)),
+              text: e.offline ? offlineTopicById(e.text).text(context.contentLang) : e.text,
+              footer: e.fromUser ? null : _sourceLabel(e),
+              footerColor: e.source == ChatSource.gemini ? StkColors.secondary : StkColors.warning,
             ),
             if (e.response != null) RecommendationCard(response: e.response!),
           ],
           if (busy) const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator())),
         ]),
       ),
+      if (routeName != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
+          child: Row(children: [
+            const Icon(Icons.place_outlined, size: 16),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(l.chatRouteContext(routeName),
+                  key: const Key('chat_route_context'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium),
+            ),
+          ]),
+        ),
       // Quick-action starter chips stay available above the free-text / voice input.
       SizedBox(
         height: 44,
@@ -163,18 +180,12 @@ class _ChatTabState extends ConsumerState<ChatTab> {
   }
 }
 
-/// Footer label for an assistant answer: which engine produced it.
-String engineLabel(Map<String, dynamic> response) {
-  if (response['engine'] != 'llm') return 'Rule-Based';
-  final provider = '${response['provider'] ?? ''}${response['model'] ?? ''}'.toLowerCase();
-  return provider.contains('gemini') ? 'Gemini' : 'Claude';
-}
-
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.fromUser, required this.text, this.footer});
+  const _Bubble({required this.fromUser, required this.text, this.footer, this.footerColor});
   final bool fromUser;
   final String text;
   final String? footer;
+  final Color? footerColor;
 
   @override
   Widget build(BuildContext context) {
@@ -194,7 +205,9 @@ class _Bubble extends StatelessWidget {
           if (footer != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text(footer!, style: Theme.of(context).textTheme.labelSmall),
+              child: Text(footer!,
+                  key: const Key('chat_source'),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: footerColor, fontWeight: FontWeight.w700)),
             ),
         ]),
       ),
@@ -248,7 +261,7 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
       final translated = '${r['translated_text'] ?? ''}'.trim();
       if (heard.isEmpty || r['no_speech'] == true) {
         setState(() => _voiceBusy = false);
-        showSnack(context, l.voiceNoSpeech, color: StkColors.warning);
+        showSnack(context, voiceNoSpeechText(l, r), color: StkColors.warning);
         return;
       }
       final important = r['important'] == true;
@@ -271,11 +284,7 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _voiceBusy = false);
-      showSnack(
-        context,
-        e.statusCode == 503 ? l.voiceServerUnavailable : (e.isNetwork ? l.voiceNeedsInternet : l.commonError('$e')),
-        color: StkColors.warning,
-      );
+      showSnack(context, voiceErrorText(l, e), color: StkColors.warning);
     }
   }
 
@@ -314,6 +323,17 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
       _out = out;
       _note = note;
       _important = important;
+      _heard = null;
+      _heardLang = null;
+    });
+  }
+
+  void _clear() {
+    _input.clear();
+    setState(() {
+      _out = const {};
+      _note = null;
+      _important = false;
       _heard = null;
       _heardLang = null;
     });
@@ -404,14 +424,40 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
           ),
         ),
       ]),
-      const SizedBox(height: 8),
-      Center(
-        child: VoiceRecordButton(
-          key: const Key('translator_mic'),
-          size: 88,
-          busy: _voiceBusy,
-          onRecorded: _translateVoice,
+      // ---------------------------------------------------------------- text translation (top)
+      const SizedBox(height: 12),
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _input,
+        builder: (context, value, _) => TextField(
+          key: const Key('translator_input'),
+          controller: _input,
+          minLines: 1,
+          maxLines: 4,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _translate(),
+          decoration: InputDecoration(
+            hintText: l.translatorInputHint,
+            border: const OutlineInputBorder(),
+            suffixIcon: value.text.isEmpty
+                ? null
+                : IconButton(
+                    key: const Key('translator_clear'),
+                    tooltip: l.translatorClear,
+                    icon: const Icon(Icons.clear),
+                    onPressed: _clear,
+                  ),
+          ),
         ),
+      ),
+      const SizedBox(height: 8),
+      FilledButton.icon(
+        key: const Key('translator_translate'),
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+        onPressed: _busy ? null : _translate,
+        icon: _busy
+            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.translate),
+        label: Text(l.translatorTranslate),
       ),
       if (_heard != null)
         Card(
@@ -447,6 +493,15 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
             ),
           ),
         ),
+      const SizedBox(height: 16),
+      Center(
+        child: VoiceRecordButton(
+          key: const Key('translator_mic'),
+          size: 88,
+          busy: _voiceBusy,
+          onRecorded: _translateVoice,
+        ),
+      ),
       // ---------------------------------------------------------------- offline emergency phrases
       Padding(
         padding: const EdgeInsets.only(top: 20, bottom: 8),
@@ -488,26 +543,6 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
             ]),
           );
         },
-      ),
-      // ---------------------------------------------------------------- manual text input
-      const SizedBox(height: 20),
-      TextField(
-        key: const Key('translator_input'),
-        controller: _input,
-        minLines: 1,
-        maxLines: 4,
-        textInputAction: TextInputAction.done,
-        onSubmitted: (_) => _translate(),
-        decoration: InputDecoration(labelText: l.translatorInput),
-      ),
-      const SizedBox(height: 8),
-      FilledButton.icon(
-        key: const Key('translator_translate'),
-        onPressed: _busy ? null : _translate,
-        icon: _busy
-            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-            : const Icon(Icons.translate),
-        label: Text(l.translatorTranslate),
       ),
     ]);
   }

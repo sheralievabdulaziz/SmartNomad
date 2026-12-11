@@ -134,7 +134,11 @@ def test_watch_deep_link_links_trip_contact_and_sos_goes_to_both(client, auth, d
     client.post(f"/api/trips/{t['id']}/sos", headers=headers, json={"location": {"lat": 42.55, "lon": 74.49}})
     notes = db.scalars(select(Notification).where(Notification.trip_id == t["id"], Notification.level == 3)).all()
     by_type = {n.recipient_type: n for n in notes}
-    assert "rescue_channel" in by_type and by_type["trip_emergency_contact"].recipient == "987654321"
+    # The relative is notified once: the first trip watcher also became the profile's emergency contact.
+    relative = by_type.get("trip_emergency_contact") or by_type.get("emergency_contact")
+    assert "rescue_channel" in by_type and relative is not None and relative.recipient == "987654321"
+    me = client.get("/api/auth/me", headers=headers).json()
+    assert me["contact_telegram_connected"] is True and me["emergency_telegram_chat_id"] == "987654321"
     assert f"http://testserver/trip/{t['share_token']}" in by_type["rescue_channel"].message
 
 

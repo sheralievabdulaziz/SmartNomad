@@ -63,6 +63,14 @@ class UserOut(UserBase):
 
     id: int
     phone: str
+    # Telegram links, always read from the database (the bot writes them when /start <code> arrives).
+    telegram_chat_id: str | None = None
+    telegram_username: str | None = None
+    emergency_telegram_chat_id: str | None = None
+    emergency_telegram_username: str | None = None
+    user_telegram_connected: bool = False
+    contact_telegram_connected: bool = False
+    # Older names of the two flags, kept for app versions that read them.
     emergency_contact_telegram_linked: bool = False
     telegram_linked: bool = False
     pledge_accepted_at: UTCDateTime | None = None
@@ -71,8 +79,17 @@ class UserOut(UserBase):
     @classmethod
     def from_user(cls, user) -> UserOut:
         out = cls.model_validate(user)
-        out.emergency_contact_telegram_linked = bool(user.emergency_contact_telegram_chat_id)
-        out.telegram_linked = bool(user.telegram_chat_id)
+        contact_id = user.emergency_contact_telegram_chat_id
+        contact_name = user.emergency_contact_telegram_username
+        if not contact_id:
+            # A relative may have linked through a trip invite (t.me/<bot>?start=watch_<token>) only.
+            linked = [t for t in (user.trips or []) if t.emergency_telegram_chat_id]
+            if linked:
+                contact_id = max(linked, key=lambda t: t.id).emergency_telegram_chat_id
+        out.emergency_telegram_chat_id = contact_id
+        out.emergency_telegram_username = contact_name
+        out.contact_telegram_connected = out.emergency_contact_telegram_linked = bool(contact_id)
+        out.user_telegram_connected = out.telegram_linked = bool(user.telegram_chat_id)
         if out.phone.startswith("dev:"):  # device-only account: no phone number entered yet
             out.phone = ""
         return out

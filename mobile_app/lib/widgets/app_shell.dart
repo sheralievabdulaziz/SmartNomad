@@ -122,7 +122,11 @@ class _AppShellState extends ConsumerState<AppShell> {
           ? null
           : NavigationBar(
               selectedIndex: index,
-              onDestinationSelected: (i) => widget.shell.goBranch(i, initialLocation: i == index),
+              onDestinationSelected: (i) {
+                // Opening the Profile tab re-reads the Telegram links (the screen stays alive between tabs).
+                if (i == 4 && i != index) unawaited(ref.read(profileProvider.notifier).refreshFromServer());
+                widget.shell.goBranch(i, initialLocation: i == index);
+              },
               destinations: [
                 NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home), label: l.navHome),
                 NavigationDestination(icon: const Icon(Icons.explore_outlined), selectedIcon: const Icon(Icons.explore), label: l.navExplore),

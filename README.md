@@ -162,9 +162,21 @@ exactly once (`applied` / `duplicate` / `rejected`); out-of-order points never m
   or on any error, the **rule-based recommendation engine** calls the same tools.
 - `POST /api/ai/translate` — offline phrasebook (29 phrases); emergency phrases always come back in both Kyrgyz and
   Russian. A partial machine translation of an emergency message is never returned.
+- `POST /api/assistant/chat` (`message`, `lang`, `route_context` / `route_id`, `history`) — the AI chat tab. With a
+  Gemini key: `gemini-2.5-flash` as a professional mountain guide and MChS rescuer of Kyrgyzstan (short first-aid,
+  weather, gear and route instructions in ky / ru / en, grounded in the app's own route / weather / risk data);
+  `engine: "gemini"`. Without a key or when Gemini fails: the rule-based answer (`engine: "rule_based"`). The app shows
+  "Gemini AI" or "Офлайн-база МЧС"; with no internet it answers from its built-in offline MChS base (11 topics).
+- `GET /api/auth/me` — includes `telegram_chat_id`, `telegram_username`, `emergency_telegram_chat_id`,
+  `emergency_telegram_username`, `user_telegram_connected`, `contact_telegram_connected` (a relative who followed a
+  trip invite counts too). The app re-reads them when the Profile tab opens, when it returns from Telegram and on the
+  refresh button.
 - `POST /api/translate/audio` (multipart `audio` + `source_lang` + `target_lang`) — speech recognition and
   translation with Gemini (`LLM_API_KEY`, `gemini-2.5-flash`); returns `recognized_text`, `translated_text`,
-  `detected_lang`. Without a Gemini key it answers 503 `speech_unavailable`. `POST /api/translate/text` — text version.
+  `detected_lang`. A WAV that is too short or silent returns `no_speech: true` with a `reason` (no Gemini call); an
+  overloaded model is retried once on `gemini-2.5-flash-lite` (`GEMINI_FALLBACK_MODEL`), then 503 `speech_busy`.
+  The app records only while the button is held and sends nothing for presses under 0.6 s.
+  Without a Gemini key it answers 503 `speech_unavailable`. `POST /api/translate/text` — text version.
 - `GET /api/routes/{route_id}/weather[?lat&lon&elevation]` — Open-Meteo mountain forecast at the route's highest point
   (current, 24 h hourly, daily incl. sunset), cached 30 min, with `weather_alert` for gusts > 15 m/s, temperature
   below −10 °C or heavy precipitation. The app keeps the last copy for offline use.

@@ -2,8 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:safe_trek_kg/data/models/trip.dart';
 import 'package:safe_trek_kg/data/models/user_profile.dart';
 import 'package:safe_trek_kg/services/location_service.dart';
-import 'package:safe_trek_kg/features/assistant/assistant_screen.dart' show engineLabel;
 import 'package:safe_trek_kg/services/emergency_phrases.dart';
+import 'package:safe_trek_kg/services/offline_knowledge.dart';
 import 'package:safe_trek_kg/services/voice_recorder.dart';
 import 'package:safe_trek_kg/state/nearby.dart';
 import 'package:safe_trek_kg/state/settings.dart';
@@ -96,16 +96,28 @@ void main() {
     }
   });
 
-  test('nearby hiker JSON and AI engine label', () {
+  test('nearby hiker JSON', () {
     final h = NearbyHiker.fromJson({
       'trip_id': 7, 'name': 'Bakyt', 'lat': 42.56, 'lon': 74.48, 'distance_km': 1.24,
       'telegram_username': 'bakyt_trek', 'route_name': 'Ala-Archa', 'group_size': 3, 'needs_help': false,
     });
     expect(h.telegramUri.toString(), 'https://t.me/bakyt_trek');
     expect(h.groupSize, 3);
-    expect(engineLabel({'engine': 'llm', 'provider': 'gemini'}), 'Gemini');
-    expect(engineLabel({'engine': 'llm', 'model': 'claude-opus-5-5'}), 'Claude');
-    expect(engineLabel({'engine': 'rule_based'}), 'Rule-Based');
+  });
+
+  test('offline MChS base picks the topic in ky / ru / en and answers in every language', () {
+    expect(offlineTopic('Сильное кровотечение из ноги').id, 'bleeding');
+    expect(offlineTopic('I think my ankle is broken').id, 'fracture');
+    expect(offlineTopic('Башым ооруйт, тоо оорусу го').id, 'altitude');
+    expect(offlineTopic('Мы заблудились, помогите').id, 'emergency');
+    expect(offlineTopic('Как перейти реку вброд?').id, 'river');
+    expect(offlineTopic('Голова болит').id, isNot('animals')); // "болит " must not look like "ит"
+    expect(offlineTopic('Чабандын ити кууп жатат, ит').id, 'animals');
+    expect(offlineTopic('Что посмотреть в Бишкеке?').id, 'default');
+    for (final t in [...kOfflineTopics, kOfflineDefault]) {
+      expect([t.text('ky'), t.text('ru'), t.text('en')].every((x) => x.trim().isNotEmpty), isTrue, reason: t.id);
+    }
+    expect(offlineTopicById('nope').id, 'default');
   });
 
   test('location payload matches backend LocationIn', () {

@@ -72,6 +72,8 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_model: str = "claude-opus-5-5"
     gemini_model: str = "gemini-2.5-flash"
+    # Used when the main model is overloaded (HTTP 429 / 5xx) — "The model is overloaded" is common.
+    gemini_fallback_model: str = "gemini-2.5-flash-lite"
     gemini_api_url: str = "https://generativelanguage.googleapis.com/v1beta"
     llm_timeout_seconds: float = 30.0
     llm_max_tool_rounds: int = 4

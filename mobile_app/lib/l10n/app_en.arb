@@ -676,5 +676,22 @@
   "tripShareTelegram": "Share in Telegram",
   "tripSharePublic": "Share trip link",
   "tripStatusOnTrack": "On the trail",
-  "tripStatusPlanned": "Planned"
+  "tripStatusPlanned": "Planned",
+  "chatSourceGemini": "Gemini AI",
+  "chatSourceOffline": "Offline MChS base",
+  "chatRouteContext": "Route: {name}",
+  "@chatRouteContext": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "translatorInputHint": "Enter text to translate...",
+  "translatorClear": "Clear",
+  "voiceHoldHint": "Hold the button while you speak",
+  "voiceServerBusy": "The speech service is busy — try again in a minute, or use the text field.",
+  "profileTgRefresh": "Refresh Telegram status",
+  "profileTgUpdated": "Telegram status updated",
+  "profileTgNoServer": "No connection to the server — showing the last known status"
 }

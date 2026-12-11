@@ -10,7 +10,7 @@ import '../state/providers.dart';
 import 'common.dart';
 import 'voice_record_button.dart';
 
-/// Compact microphone for the AI chat: records speech (press and hold, or tap / tap again) and
+/// Compact microphone for the AI chat: records speech while the button is held and
 /// turns it into text on the server (Gemini speech recognition), in the chat language.
 class MicButton extends ConsumerStatefulWidget {
   const MicButton({super.key, required this.lang, required this.onText, required this.onDone, this.size = 26});
@@ -41,15 +41,14 @@ class _MicButtonState extends ConsumerState<MicButton> {
       final text = '${r['recognized_text'] ?? ''}'.trim();
       if (!mounted) return;
       if (text.isEmpty) {
-        showSnack(context, l.voiceNoSpeech, color: StkColors.warning);
+        showSnack(context, voiceNoSpeechText(l, r), color: StkColors.warning);
         return;
       }
       widget.onText(text);
       widget.onDone(text);
     } on ApiException catch (e) {
       if (mounted) {
-        showSnack(context, e.statusCode == 503 ? l.voiceServerUnavailable : (e.isNetwork ? l.voiceNeedsInternet : l.commonError('$e')),
-            color: StkColors.warning);
+        showSnack(context, voiceErrorText(l, e), color: StkColors.warning);
       }
     } finally {
       if (mounted) setState(() => _busy = false);

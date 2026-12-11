@@ -9,12 +9,13 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../core/l10n.dart';
 import '../core/theme.dart';
+import '../data/api_client.dart';
 import '../services/voice_recorder.dart';
 import '../state/providers.dart';
 import 'common.dart';
 
-/// Push-to-talk microphone: press and hold to record, release to send. A short tap switches to
-/// "tap again to stop" mode. While recording, a ring and level bars follow the input volume so the
+/// Push-to-talk microphone: press and hold to record, release to send. A press shorter than
+/// [minHold] sends nothing and shows "hold the button while you speak". While recording, a ring and level bars follow the input volume so the
 /// user can see that the microphone really hears them. Recording stops by itself after [maxDuration].
 class VoiceRecordButton extends ConsumerStatefulWidget {
   const VoiceRecordButton({
@@ -35,21 +36,23 @@ class VoiceRecordButton extends ConsumerStatefulWidget {
   final bool compact;
   final Duration maxDuration;
 
+  /// Shorter presses are not sent to the server (an empty recording made Gemini fail).
+  static const minHold = Duration(milliseconds: 600);
+
   @override
   ConsumerState<VoiceRecordButton> createState() => _VoiceRecordButtonState();
 }
 
 class _VoiceRecordButtonState extends ConsumerState<VoiceRecordButton> {
-  static const _holdThreshold = Duration(milliseconds: 350);
   bool _recording = false;
   bool _starting = false;
-  bool _toggleMode = false;
+  bool _pressed = false;
+  Duration? _downStamp;
   DateTime? _downAt;
   DateTime? _startedAt;
   Timer? _limit;
   Timer? _tick;
   final _level = ValueNotifier<double>(0);
-  final _history = <double>[];
 
   @override
   void dispose() {
@@ -58,6 +61,10 @@ class _VoiceRecordButtonState extends ConsumerState<VoiceRecordButton> {
     if (_recording) ref.read(voiceRecorderProvider).cancel();
     _level.dispose();
     super.dispose();
+  }
+
+  void _holdHint() {
+    if (mounted) showSnack(context, context.l10n.voiceHoldHint, color: StkColors.warning);
   }
 
   Future<void> _start() async {
@@ -80,21 +87,22 @@ class _VoiceRecordButtonState extends ConsumerState<VoiceRecordButton> {
       ));
       return;
     }
-    final ok = await rec.start(onLevel: (v) {
-      _level.value = v;
-      _history.add(v);
-      if (_history.length > 24) _history.removeAt(0);
-    });
+    final ok = await rec.start(onLevel: (v) => _level.value = v);
     _starting = false;
     if (!mounted) return;
     if (!ok) {
       showSnack(context, l.voiceUnavailable, color: StkColors.warning);
       return;
     }
+    if (!_pressed) {
+      // Released while the recorder was starting (or the permission dialog took the touch).
+      await rec.cancel();
+      _holdHint();
+      return;
+    }
     setState(() {
       _recording = true;
       _startedAt = DateTime.now();
-      _history.clear();
     });
     _limit = Timer(widget.maxDuration, _stop);
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) {
@@ -102,20 +110,30 @@ class _VoiceRecordButtonState extends ConsumerState<VoiceRecordButton> {
     });
   }
 
-  Future<void> _stop() async {
-    if (!_recording) return;
+  void _reset() {
     _limit?.cancel();
     _tick?.cancel();
-    final l = context.l10n;
-    final file = await ref.read(voiceRecorderProvider).stop();
-    if (!mounted) return;
     setState(() {
       _recording = false;
-      _toggleMode = false;
       _level.value = 0;
     });
+  }
+
+  /// Released too early: nothing useful was said, so nothing is sent to the server.
+  Future<void> _discard({bool hint = true}) async {
+    if (!_recording) return;
+    _reset();
+    await ref.read(voiceRecorderProvider).cancel();
+    if (hint) _holdHint();
+  }
+
+  Future<void> _stop() async {
+    if (!_recording) return;
+    _reset();
+    final file = await ref.read(voiceRecorderProvider).stop();
+    if (!mounted) return;
     if (file == null) {
-      showSnack(context, l.voiceTooShort, color: StkColors.warning);
+      _holdHint();
       return;
     }
     try {
@@ -127,34 +145,30 @@ class _VoiceRecordButtonState extends ConsumerState<VoiceRecordButton> {
     }
   }
 
-  void _onDown(PointerDownEvent _) {
+  void _onDown(PointerDownEvent e) {
+    if (_recording || _starting || widget.busy) return;
+    _pressed = true;
+    _downStamp = e.timeStamp;
     _downAt = DateTime.now();
-    if (_recording && _toggleMode) return; // the up event stops it
     _start();
   }
 
-  void _onUp(PointerUpEvent _) {
-    final held = _downAt == null ? Duration.zero : DateTime.now().difference(_downAt!);
-    if (_recording && _toggleMode) {
+  void _onUp(PointerUpEvent e) {
+    if (!_pressed) return;
+    _pressed = false;
+    var held = e.timeStamp - (_downStamp ?? e.timeStamp);
+    if (held <= Duration.zero && _downAt != null) held = DateTime.now().difference(_downAt!);
+    if (!_recording) return; // still starting: _start() sees the release and shows the hint
+    if (held < VoiceRecordButton.minHold) {
+      _discard();
+    } else {
       _stop();
-      return;
     }
-    if (held < _holdThreshold) {
-      // Quick tap: keep recording until the next tap.
-      _toggleMode = true;
-      return;
-    }
-    if (_recording || _starting) {
-      if (_starting) {
-        // Released before the recorder was ready: stop as soon as it is.
-        Future.doWhile(() async {
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-          return _starting;
-        }).then((_) => _stop());
-      } else {
-        _stop();
-      }
-    }
+  }
+
+  void _onCancel(PointerCancelEvent e) {
+    _pressed = false;
+    _discard(hint: false);
   }
 
   @override
@@ -168,6 +182,7 @@ class _VoiceRecordButtonState extends ConsumerState<VoiceRecordButton> {
       child: Listener(
         onPointerDown: _onDown,
         onPointerUp: _onUp,
+        onPointerCancel: _onCancel,
         child: ValueListenableBuilder<double>(
           valueListenable: _level,
           builder: (context, level, _) {
@@ -253,4 +268,16 @@ class LevelBars extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Snack text for a voice result without speech (server reason: too_short / silence / unclear / unreadable).
+String voiceNoSpeechText(AppLocalizations l, Map<String, dynamic> r) =>
+    r['reason'] == 'too_short' ? l.voiceHoldHint : l.voiceNoSpeech;
+
+/// Snack text for a failed voice request.
+String voiceErrorText(AppLocalizations l, ApiException e) {
+  if (e.isNetwork) return l.voiceNeedsInternet;
+  if (e.statusCode == 422) return l.voiceHoldHint;
+  if (e.statusCode == 503) return e.message.contains('speech_busy') ? l.voiceServerBusy : l.voiceServerUnavailable;
+  return l.commonError('$e');
 }

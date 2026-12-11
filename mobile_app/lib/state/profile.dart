@@ -83,12 +83,7 @@ class ProfileNotifier extends Notifier<UserProfile?> {
     try {
       final res = await api.register(body);
       await auth.save(token: res['access_token'] as String);
-      final user = (res['user'] as Map).cast<String, dynamic>();
-      await save(state!.copyWith(
-        serverUserId: (user['id'] as num?)?.toInt(),
-        telegramContactLinked: user['emergency_contact_telegram_linked'] == true,
-        telegramSelfLinked: user['telegram_linked'] == true,
-      ));
+      await applyServerUser((res['user'] as Map).cast<String, dynamic>());
       return AccountSyncResult.synced;
     } on ApiException catch (e) {
       return e.isNetwork ? AccountSyncResult.offline : AccountSyncResult.failed;
@@ -104,6 +99,36 @@ class ProfileNotifier extends Notifier<UserProfile?> {
   /// The server rejected the token (expired / other server): forget it, the next sync signs in again.
   void tokenRejected() => ref.read(authStoreProvider).token = null;
 
+  /// Stores the server's view of the account (id and Telegram links) in the local profile.
+  Future<void> applyServerUser(Map<String, dynamic> user) async {
+    final p = state;
+    if (p == null) return;
+    bool flag(String key, String oldKey) => (user[key] ?? user[oldKey]) == true;
+    String name(String key) => '${user[key] ?? ''}'.trim().replaceFirst(RegExp('^@'), '');
+    await save(p.copyWith(
+      serverUserId: (user['id'] as num?)?.toInt(),
+      telegramContactLinked: flag('contact_telegram_connected', 'emergency_contact_telegram_linked'),
+      telegramSelfLinked: flag('user_telegram_connected', 'telegram_linked'),
+      telegramContactUsername: name('emergency_telegram_username'),
+      telegramSelfUsername: name('telegram_username'),
+    ));
+  }
+
+  /// Re-reads the Telegram links from `GET /api/auth/me` (profile tab opened, app resumed after the
+  /// user came back from Telegram, refresh button). Returns false when offline / unreachable.
+  Future<bool> refreshFromServer() async {
+    if (state == null || !ref.read(connectivityProvider).isOnline) return false;
+    if (!await ensureSignedIn()) return false;
+    try {
+      await applyServerUser(await ref.read(apiClientProvider).me());
+      return true;
+    } on ApiException catch (e) {
+      if (e.statusCode != 401) return false;
+      tokenRejected(); // another server / expired token: sign in again (the upsert keeps the links)
+      return await syncAccount() == AccountSyncResult.synced;
+    }
+  }
+
   /// Refresh Telegram link flags from the server.
   Future<Map<String, dynamic>?> telegramLinks() async {
     if (!ref.read(authStoreProvider).hasToken) {
@@ -117,6 +142,8 @@ class ProfileNotifier extends Notifier<UserProfile?> {
         await save(p.copyWith(
           telegramContactLinked: links['contact_linked'] == true,
           telegramSelfLinked: links['self_linked'] == true,
+          telegramContactUsername: links.containsKey('contact_username') ? '${links['contact_username'] ?? ''}' : null,
+          telegramSelfUsername: links.containsKey('self_username') ? '${links['self_username'] ?? ''}' : null,
         ));
       }
       return links;

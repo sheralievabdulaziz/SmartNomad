@@ -371,5 +371,15 @@
   "tripShareTelegram": "Поделиться в Telegram",
   "tripSharePublic": "Поделиться ссылкой на поход",
   "tripStatusOnTrack": "В пути",
-  "tripStatusPlanned": "Запланирован"
+  "tripStatusPlanned": "Запланирован",
+  "chatSourceGemini": "Gemini AI",
+  "chatSourceOffline": "Офлайн-база МЧС",
+  "chatRouteContext": "Маршрут: {name}",
+  "translatorInputHint": "Введите текст для перевода...",
+  "translatorClear": "Очистить",
+  "voiceHoldHint": "Удерживайте кнопку во время речи",
+  "voiceServerBusy": "Сервис распознавания речи перегружен — повторите через минуту или введите текст.",
+  "profileTgRefresh": "Обновить статус Telegram",
+  "profileTgUpdated": "Статус Telegram обновлён",
+  "profileTgNoServer": "Нет связи с сервером — показан последний известный статус"
 }

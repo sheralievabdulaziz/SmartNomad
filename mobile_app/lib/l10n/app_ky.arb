@@ -371,5 +371,15 @@
   "tripShareTelegram": "Telegram'да бөлүшүү",
   "tripSharePublic": "Сапардын шилтемесин бөлүшүү",
   "tripStatusOnTrack": "Жолдо",
-  "tripStatusPlanned": "Пландалган"
+  "tripStatusPlanned": "Пландалган",
+  "chatSourceGemini": "Gemini AI",
+  "chatSourceOffline": "ӨКМдин офлайн базасы",
+  "chatRouteContext": "Маршрут: {name}",
+  "translatorInputHint": "Которуу үчүн текст жазыңыз...",
+  "translatorClear": "Тазалоо",
+  "voiceHoldHint": "Сүйлөп жатканда баскычты кармап туруңуз",
+  "voiceServerBusy": "Үн таануу кызматы бош эмес — бир мүнөттөн кийин кайталаңыз же текст жазыңыз.",
+  "profileTgRefresh": "Telegram абалын жаңыртуу",
+  "profileTgUpdated": "Telegram абалы жаңыртылды",
+  "profileTgNoServer": "Сервер менен байланыш жок — акыркы белгилүү абал көрсөтүлдү"
 }

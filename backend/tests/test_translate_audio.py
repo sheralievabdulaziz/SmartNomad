@@ -61,9 +61,15 @@ def test_audio_translate_errors(client, monkeypatch):
     assert _post(client).status_code == 503  # no Gemini key in tests
     assert _post(client, name="a.txt", ctype="text/plain").status_code == 415
     assert _post(client, body=b"tiny").status_code == 422
-    _engine(monkeypatch, "", status=429)
+    http = _engine(monkeypatch, "", status=429)
     try:
-        assert _post(client).status_code == 502
+        r = _post(client)
+        assert r.status_code == 503 and r.json()["detail"]["code"] == "speech_busy"
+        # overloaded main model -> one retry on the lighter fallback model
+        assert len(http.calls) == 2 and "flash-lite" in http.calls[1]["url"]
+        _engine(monkeypatch, "", status=400)  # Gemini cannot decode the audio: "no speech", not an error
+        j = _post(client).json()
+        assert j["no_speech"] is True and j["reason"] == "unreadable"
     finally:
         llm.set_speech_engine(None)
 
@@ -73,3 +79,44 @@ def test_text_translate(client):
     j = r.json()
     assert r.status_code == 200 and j["translated_text"] and j["recognized_text"] == "Help!"
     assert client.post("/api/translate/text", json={"text": "", "target_lang": "ky"}).status_code == 422
+
+
+def _wav(seconds: float, amplitude: int, rate: int = 16000) -> bytes:
+    import math
+    import struct
+
+    n = int(seconds * rate)
+    pcm = b"".join(struct.pack("<h", int(amplitude * math.sin(i / 8))) for i in range(n))
+    fmt = struct.pack("<HHIIHH", 1, 1, rate, rate * 2, 2, 16)
+    body = b"WAVE" + b"fmt " + struct.pack("<I", 16) + fmt + b"data" + struct.pack("<I", len(pcm)) + pcm
+    return b"RIFF" + struct.pack("<I", len(body)) + body
+
+
+def test_short_or_silent_wav_is_no_speech_without_calling_gemini(client, monkeypatch):
+    from app.ai import llm
+    from app.api.translate import wav_stats
+
+    loud = _wav(1.0, 8000)
+    s = wav_stats(loud)
+    assert abs(s["duration"] - 1.0) < 0.01 and s["peak"] > 7000
+    http = _engine(monkeypatch, '{"recognized_text": "суу", "translated_text": "вода", "detected_lang": "ky"}')
+    try:
+        j = _post(client, body=_wav(0.2, 8000)).json()
+        assert j["no_speech"] is True and j["reason"] == "too_short"
+        j = _post(client, body=_wav(1.5, 60)).json()
+        assert j["no_speech"] is True and j["reason"] == "silence"
+        assert http.calls == []  # neither reached Gemini
+        j = _post(client, body=loud).json()
+        assert j["recognized_text"] == "суу" and j["duration_s"] == 1.0
+        body = http.calls[0]["body"]
+        assert body["contents"][0]["parts"][0]["inlineData"]["mimeType"] == "audio/wav"
+        assert "enum" not in str(body["generationConfig"]["responseSchema"])
+        # fenced / wrapped JSON and an empty answer are handled
+        _engine(monkeypatch, '```json\n{"recognized_text": "help", "translated_text": "жардам", "detected_lang": "EN"}\n```')
+        j = _post(client, body=loud).json()
+        assert j["recognized_text"] == "help" and j["detected_lang"] == "en"
+        _engine(monkeypatch, "")
+        j = _post(client, body=loud).json()
+        assert j["no_speech"] is True and j["reason"] == "unclear"
+    finally:
+        llm.set_speech_engine(None)

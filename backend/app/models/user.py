@@ -29,6 +29,9 @@ class User(Base):
     emergency_contact_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
     emergency_contact_telegram_chat_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     telegram_chat_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # @usernames seen when the chats were linked through the bot (shown in the app's profile).
+    telegram_username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    emergency_contact_telegram_username: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # one-time codes used in t.me/<bot>?start=<code> deep links
     contact_link_code: Mapped[str] = mapped_column(String(64), unique=True, default=lambda: "c_" + new_token(9))
     self_link_code: Mapped[str] = mapped_column(String(64), unique=True, default=lambda: "u_" + new_token(9))

@@ -83,6 +83,25 @@ class ApiClient {
 
   Future<Map<String, dynamic>> route(int id) => _map(() => dio.get('/api/routes/$id'));
 
+  /// AI chat with Gemini as a mountain guide / MChS rescuer (`engine: gemini`); the server answers from its
+  /// rule-based knowledge base (`engine: rule_based`) when Gemini is not configured or fails.
+  Future<Map<String, dynamic>> assistantChat({
+    required String message,
+    required String lang,
+    String? routeContext,
+    int? routeId,
+    Map<String, dynamic>? profile,
+    List<Map<String, String>> history = const [],
+  }) =>
+      _map(() => dio.post('/api/assistant/chat', data: {
+            'message': message,
+            'lang': lang,
+            'route_context': ?routeContext,
+            'route_id': ?routeId,
+            'profile': ?profile,
+            'history': history,
+          }));
+
   Future<Map<String, dynamic>> chat({
     required String message,
     required String language,

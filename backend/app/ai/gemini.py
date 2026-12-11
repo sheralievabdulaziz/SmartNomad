@@ -47,6 +47,24 @@ def function_declarations() -> list[dict]:
 
 LANG_NAMES = {"ky": "Kyrgyz", "ru": "Russian", "en": "English"}
 
+
+def _loads_json(raw: str):
+    """JSON from a model answer, tolerating ```json fences and text around the object."""
+    text = raw.strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        text = text[4:] if text.lower().startswith("json") else text
+    try:
+        return json.loads(text)
+    except ValueError:
+        start, end = text.find("{"), text.rfind("}")
+        if 0 <= start < end:
+            try:
+                return json.loads(text[start:end + 1])
+            except ValueError:
+                return None
+        return None
+
 SPEECH_PROMPT = """You are the speech recognition and translation engine of a safety app for hikers in Kyrgyzstan.
 The audio contains speech in Kyrgyz, Russian or English{hint}. It may be very short — even a single word
 (e.g. "суу", "жардам", "help", "вода") — recognise it anyway.
@@ -58,6 +76,25 @@ If there is no intelligible speech (silence, noise), return empty strings and de
 Return only the JSON object."""
 
 
+GUIDE_PROMPT = """You are the Safe Trek KG assistant: an experienced professional mountain guide and a rescuer of the
+Ministry of Emergency Situations (MChS) of the Kyrgyz Republic. You help tourists hiking in the mountains of Kyrgyzstan.
+
+Answer ONLY in {lang_name}, whatever language the context is in. Style: short, clear, practical — numbered steps or
+short bullet points, at most about 180 words unless the user asks for more detail.
+Topics: first aid (bleeding, fractures, sprains, hypothermia, heat stroke, altitude sickness, burns, bites), mountain
+weather and thunderstorms, river crossings, getting lost, gear and clothing, water, acclimatization, wildlife, local
+customs and routes of Kyrgyzstan.
+Rules:
+- Life-threatening situation (heavy bleeding, unconscious, chest pain, breathing problems, fall, lost at night,
+  avalanche): FIRST line tells them to press SOS in the app and call 112 (MChS of Kyrgyzstan), then the steps.
+- Use the numbers from <app_data> and <route> (altitude, distance, weather, risk) when they are given; never invent
+  exact figures, coordinates, hut phone numbers or opening hours. Say "check locally" when unsure.
+- Be honest about danger: descend at worsening altitude sickness; do not cross a fast river; turn back before sunset.
+- You are an assistant in a DEMO app, not an official rescue service; never claim that help has been dispatched.
+- Stay on hiking, travel and safety topics; politely decline unrelated requests.
+"""
+
+
 class GeminiEngine:
     name = "llm"
     provider = "gemini"
@@ -66,13 +103,18 @@ class GeminiEngine:
         s = get_settings()
         self.api_key = s.llm_api_key.strip()
         self.model = s.gemini_model
-        self.url = f"{s.gemini_api_url.rstrip('/')}/models/{self.model}:generateContent"
+        self.fallback_model = (s.gemini_fallback_model or "").strip() or None
+        self.base_url = s.gemini_api_url.rstrip("/")
+        self.url = self._url(self.model)
         self.max_rounds = s.llm_max_tool_rounds
         self.http = http or httpx.Client(timeout=timeout or s.llm_timeout_seconds)
 
-    def _post(self, body: dict) -> dict:
+    def _url(self, model: str) -> str:
+        return f"{self.base_url}/models/{model}:generateContent"
+
+    def _post(self, body: dict, model: str | None = None) -> dict:
         try:
-            r = self.http.post(self.url, json=body, headers={"x-goog-api-key": self.api_key})
+            r = self.http.post(self._url(model or self.model), json=body, headers={"x-goog-api-key": self.api_key})
         except httpx.HTTPError as exc:  # never log the key
             raise LLMError(f"gemini transport error: {type(exc).__name__}") from None
         if r.status_code != 200:
@@ -80,8 +122,19 @@ class GeminiEngine:
                 msg = r.json().get("error", {}).get("message", "")
             except ValueError:
                 msg = ""
-            raise LLMError(f"gemini HTTP {r.status_code}: {msg[:200]}")
+            raise LLMError(f"gemini HTTP {r.status_code}: {msg[:200]}", status=r.status_code)
         return r.json()
+
+    def _post_with_fallback(self, body: dict) -> dict:
+        """Main model first; when it is overloaded / rate-limited / unreachable, the lighter fallback model."""
+        try:
+            return self._post(body)
+        except LLMError as exc:
+            retry = exc.status is None or exc.status == 429 or exc.status >= 500
+            if not retry or not self.fallback_model or self.fallback_model == self.model:
+                raise
+            log.warning("Gemini %s failed (%s), trying %s", self.model, exc, self.fallback_model)
+            return self._post(body, self.fallback_model)
 
     def chat(self, db: Session, message: str, language: str, profile: dict | None = None,
              route_id: int | None = None, history: list[dict] | None = None) -> dict:
@@ -132,6 +185,35 @@ class GeminiEngine:
                     "tool_calls": calls}
         raise LLMError("too many tool rounds")
 
+    def guide_chat(self, message: str, language: str, route_context: str | None = None,
+                   app_data: str | None = None, history: list[dict] | None = None) -> dict:
+        """Free chat with the mountain guide / MChS rescuer persona (no tool calling: fast and robust)."""
+        contents: list[dict] = [
+            {"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"][:2000]}]}
+            for m in (history or [])[-10:]
+            if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str) and m["content"].strip()
+        ]
+        extra = ""
+        if route_context:
+            extra += f"\n\n<route>{route_context[:1500]}</route>"
+        if app_data:
+            extra += f"\n\n<app_data>{app_data[:3000]}</app_data>"
+        contents.append({"role": "user", "parts": [{"text": message + extra}]})
+        data = self._post_with_fallback({
+            "systemInstruction": {"parts": [{"text": GUIDE_PROMPT.format(lang_name=LANG_NAMES.get(language, "Russian"))}]},
+            "contents": contents,
+            "generationConfig": {"temperature": 0.4, "maxOutputTokens": 2048, "thinkingConfig": {"thinkingBudget": 512}},
+        })
+        cands = data.get("candidates") or []
+        if not cands:
+            reason = (data.get("promptFeedback") or {}).get("blockReason", "no candidates")
+            raise LLMError(f"gemini returned nothing ({reason})")
+        parts = (cands[0].get("content") or {}).get("parts") or []
+        text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+        if not text:
+            raise LLMError(f"empty answer (finishReason={cands[0].get('finishReason')})")
+        return {"reply": text, "model": data.get("modelVersion", self.model)}
+
     def translate(self, text: str, source_lang: str) -> dict | None:
         try:
             data = self._post({
@@ -156,26 +238,35 @@ class GeminiEngine:
         """Audio -> {"recognized_text", "translated_text", "detected_lang"}. Raises LLMError on any failure."""
         hint = f" (the user selected {LANG_NAMES[source_lang]}, but trust what you hear)" if source_lang in LANG_NAMES else ""
         prompt = SPEECH_PROMPT.format(hint=hint, target=LANG_NAMES.get(target_lang, "Russian"))
-        data = self._post({
+        body = {
             "contents": [{"role": "user", "parts": [
                 {"inlineData": {"mimeType": mime_type, "data": base64.b64encode(audio).decode()}},
                 {"text": prompt},
             ]}],
             "generationConfig": {
                 "temperature": 0.1, "responseMimeType": "application/json",
+                "thinkingConfig": {"thinkingBudget": 0},
                 "responseSchema": {"type": "object", "required": ["recognized_text", "translated_text", "detected_lang"],
                                    "properties": {
                                        "recognized_text": {"type": "string"}, "translated_text": {"type": "string"},
-                                       "detected_lang": {"type": "string", "enum": ["ky", "ru", "en", "unknown"]}}},
+                                       "detected_lang": {"type": "string"}}},
             },
-        })
-        try:
-            parts = data["candidates"][0]["content"]["parts"]
-            obj = json.loads("".join(p.get("text", "") for p in parts))
-            return {
-                "recognized_text": str(obj.get("recognized_text") or "").strip(),
-                "translated_text": str(obj.get("translated_text") or "").strip(),
-                "detected_lang": str(obj.get("detected_lang") or "unknown"),
-            }
-        except (KeyError, IndexError, TypeError, ValueError) as exc:
-            raise LLMError(f"gemini speech: bad response ({type(exc).__name__})") from None
+        }
+        data = self._post_with_fallback(body)
+        empty = {"recognized_text": "", "translated_text": "", "detected_lang": "unknown"}
+        cands = data.get("candidates") or []
+        parts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
+        raw = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+        if not raw:  # blocked, cut off or nothing heard: treat as "no speech", not as a server error
+            log.info("gemini speech: empty answer (%s)", cands[0].get("finishReason") if cands else "no candidates")
+            return {**empty, "reason": "unclear"}
+        obj = _loads_json(raw)
+        if not isinstance(obj, dict):
+            log.info("gemini speech: answer is not JSON")
+            return {**empty, "reason": "unclear"}
+        lang = str(obj.get("detected_lang") or "unknown").strip().lower()[:2]
+        return {
+            "recognized_text": str(obj.get("recognized_text") or "").strip(),
+            "translated_text": str(obj.get("translated_text") or "").strip(),
+            "detected_lang": lang if lang in LANG_NAMES else "unknown",
+        }
