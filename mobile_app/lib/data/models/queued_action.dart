@@ -10,7 +10,8 @@ enum QueueActionType {
   sos('sos'),
   gps('location'),
   checkIn('check_in'),
-  cancel('cancel');
+  cancel('cancel'),
+  updateTrip('update');
 
   const QueueActionType(this.wire);
   final String wire;
@@ -21,7 +22,12 @@ enum QueueActionType {
   int get priority => switch (this) {
         QueueActionType.createTrip => 0,
         QueueActionType.sos => 1,
-        QueueActionType.startTrip || QueueActionType.returned || QueueActionType.extend || QueueActionType.cancel => 2,
+        QueueActionType.startTrip ||
+        QueueActionType.returned ||
+        QueueActionType.extend ||
+        QueueActionType.cancel ||
+        QueueActionType.updateTrip =>
+          2,
         QueueActionType.checkIn => 3,
         QueueActionType.gps => 4,
       };

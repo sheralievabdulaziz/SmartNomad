@@ -24,4 +24,19 @@ class AppConfig {
   static const List<double> offlineBufferOptionsKm = [2, 3, 5];
 
   static const String emergencyNumber = '112';
+
+  /// Default number for the offline SOS SMS (sent through the SIM card when the backend cannot be
+  /// reached). Configure at build time: `--dart-define=RESCUE_SMS_NUMBER=+996...`. When empty, the
+  /// emergency contact's phone from the profile is used. Users can change it in Profile / Plan trip.
+  static const String defaultRescueSmsNumber = String.fromEnvironment('RESCUE_SMS_NUMBER');
+
+  /// Telegram bot used for `t.me/<bot>?start=watch_<trip_token>` invites (refreshed from the server).
+  static const String telegramBotUsername =
+      String.fromEnvironment('TELEGRAM_BOT_USERNAME', defaultValue: 'SafeTrekKGBot');
+
+  /// Nearby hikers search radius.
+  static const double nearbyRadiusKm = 10;
+
+  /// How long SOS waits for the server before the automatic SMS fallback is sent.
+  static const Duration sosServerWait = Duration(seconds: 45);
 }

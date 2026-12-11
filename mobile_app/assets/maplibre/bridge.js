@@ -218,7 +218,25 @@
     });
   }
 
+  // Nearby hikers (opt-in community safety): purple markers, tap -> Flutter opens the contact sheet.
+  var nearbyMarkers = [];
+  function drawNearby(list) {
+    nearbyMarkers.forEach(function (m) { m.remove(); });
+    nearbyMarkers = [];
+    (list || []).forEach(function (h) {
+      var el = document.createElement("div");
+      el.className = "stk-nearby" + (h.help ? " help" : "");
+      el.textContent = "🥾";
+      el.title = h.label || "";
+      el.addEventListener("click", function (e) { e.stopPropagation(); post({ type: "nearby", id: h.id }); });
+      var popup = new maplibregl.Popup({ offset: 18, closeButton: false }).setText(h.label || "");
+      nearbyMarkers.push(new maplibregl.Marker({ element: el, opacityWhenCovered: "1" })
+        .setLngLat([h.lon, h.lat]).setPopup(popup).addTo(map));
+    });
+  }
+
   window.stk = {
+    setNearby: function (list) { drawNearby(list); },
     /** data: {route:[[lon,lat],...], danger:FeatureCollection, noSignal:FeatureCollection, markers:[...], bbox:[w,s,e,n]} */
     setData: function (data) {
       state.data = data; state.walked = null; state.remaining = null;

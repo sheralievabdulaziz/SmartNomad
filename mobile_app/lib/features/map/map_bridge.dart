@@ -62,4 +62,7 @@ class MapBridge {
   void setFollow(bool on) => _call('setFollow', [on]);
   void setOffline(bool offline) => _call('setOffline', [offline]);
   void resize() => _call('resize');
+
+  /// [{id, lat, lon, label, help}] — nearby hikers who opted in.
+  void setNearby(List<Map<String, Object?>> hikers) => _call('setNearby', [hikers]);
 }

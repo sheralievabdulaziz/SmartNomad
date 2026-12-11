@@ -22,9 +22,10 @@ class ApiClient {
       : dio = dio ??
             Dio(BaseOptions(
               baseUrl: baseUrl,
-              connectTimeout: const Duration(seconds: 8),
-              receiveTimeout: const Duration(seconds: 30),
-              sendTimeout: const Duration(seconds: 15),
+              // 60 s: the free Render instance needs up to ~50 s to wake up from a cold start.
+              connectTimeout: const Duration(seconds: 60),
+              receiveTimeout: const Duration(seconds: 60),
+              sendTimeout: const Duration(seconds: 60),
               headers: {'Accept': 'application/json'},
             )) {
     this.dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
@@ -72,6 +73,8 @@ class ApiClient {
 
   Future<Map<String, dynamic>> telegramLink() => _map(() => dio.get('/api/telegram/link'));
 
+  Future<Map<String, dynamic>> telegramStatus() => _map(() => dio.get('/api/telegram/status'));
+
   // --- routes / AI / weather -----------------------------------------------------------------
   Future<List<dynamic>> routes() => _call<List>(() => dio.get('/api/routes'));
 
@@ -106,6 +109,9 @@ class ApiClient {
   Future<Map<String, dynamic>> createTrip(Map<String, dynamic> body) => _map(() => dio.post('/api/trips', data: body));
 
   Future<Map<String, dynamic>> trip(int id) => _map(() => dio.get('/api/trips/$id'));
+
+  Future<Map<String, dynamic>> nearbyHikers(double lat, double lon, {double radiusKm = 10}) => _map(() =>
+      dio.get('/api/trips/nearby', queryParameters: {'lat': lat, 'lon': lon, 'radius_km': radiusKm}));
 
   Future<Map<String, dynamic>> markOfflineDownloaded(int tripId) =>
       _map(() => dio.post('/api/trips/$tripId/offline-package'));

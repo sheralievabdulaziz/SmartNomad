@@ -204,6 +204,27 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             onTap: () => context.push('/profile/edit'),
           ),
           ListTile(
+            key: const Key('profile_sms_phone'),
+            leading: const Icon(Icons.sms_outlined, color: StkColors.emergency),
+            title: Text(l.settingsEmergencySms),
+            subtitle: Text(
+              '${effectiveSmsPhone(s, p?.contactPhone).isEmpty ? l.smsNoNumber : effectiveSmsPhone(s, p?.contactPhone)}\n'
+              '${l.settingsEmergencySmsHint}',
+            ),
+            isThreeLine: true,
+            trailing: const Icon(Icons.edit),
+            onTap: () async {
+              final v = await editTextDialog(context,
+                  title: l.settingsEmergencySms,
+                  initial: effectiveSmsPhone(s, p?.contactPhone),
+                  hint: '+996…',
+                  keyboard: TextInputType.phone,
+                  validate: (v) => cleanPhone(v).length < 3 ? l.smsNoNumber : null);
+              if (v != null) ref.read(settingsProvider.notifier).setEmergencySmsPhone(v);
+              if (v != null) await ref.read(smsServiceProvider).ensurePermission();
+            },
+          ),
+          ListTile(
             leading: const Icon(Icons.dns_outlined),
             title: Text(l.profileServer),
             subtitle: Text(s.apiBaseUrl),

@@ -20,6 +20,8 @@ class AppSettings {
     this.demoSpeed = 20,
     this.selectedRouteId,
     this.prefer2D = false,
+    this.emergencySmsPhone,
+    this.telegramBotUsername = AppConfig.telegramBotUsername,
   });
 
   final String? languageCode;
@@ -32,6 +34,10 @@ class AppSettings {
   final double demoSpeed;
   final int? selectedRouteId;
   final bool prefer2D;
+
+  /// Number for the offline SOS SMS; null => [AppConfig.defaultRescueSmsNumber] / profile contact.
+  final String? emergencySmsPhone;
+  final String telegramBotUsername;
 
   Locale? get locale => languageCode == null ? null : Locale(languageCode!);
 
@@ -46,6 +52,8 @@ class AppSettings {
     double? demoSpeed,
     int? selectedRouteId,
     bool? prefer2D,
+    String? emergencySmsPhone,
+    String? telegramBotUsername,
   }) =>
       AppSettings(
         languageCode: languageCode ?? this.languageCode,
@@ -58,6 +66,8 @@ class AppSettings {
         demoSpeed: demoSpeed ?? this.demoSpeed,
         selectedRouteId: selectedRouteId ?? this.selectedRouteId,
         prefer2D: prefer2D ?? this.prefer2D,
+        emergencySmsPhone: emergencySmsPhone ?? this.emergencySmsPhone,
+        telegramBotUsername: telegramBotUsername ?? this.telegramBotUsername,
       );
 }
 
@@ -78,6 +88,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
       demoSpeed: p.getDouble('demoSpeed') ?? 20,
       selectedRouteId: p.getInt('selectedRouteId'),
       prefer2D: p.getBool('prefer2D') ?? false,
+      emergencySmsPhone: p.getString('emergencySmsPhone'),
+      telegramBotUsername: p.getString('telegramBotUsername') ?? AppConfig.telegramBotUsername,
     );
   }
 
@@ -125,6 +137,19 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void selectRoute(int id) {
     _p.setInt('selectedRouteId', id);
     state = state.copyWith(selectedRouteId: id);
+  }
+
+  void setEmergencySmsPhone(String phone) {
+    final clean = phone.trim();
+    _p.setString('emergencySmsPhone', clean);
+    state = state.copyWith(emergencySmsPhone: clean);
+  }
+
+  void setTelegramBotUsername(String name) {
+    final clean = name.trim().replaceFirst('@', '');
+    if (clean.isEmpty || clean == state.telegramBotUsername) return;
+    _p.setString('telegramBotUsername', clean);
+    state = state.copyWith(telegramBotUsername: clean);
   }
 
   void setPrefer2D(bool v) {

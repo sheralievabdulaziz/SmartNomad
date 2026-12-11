@@ -8,6 +8,10 @@
 		<string>ru</string>
 		<string>en</string>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Voice input for the translator and the AI mountain guide.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Speech recognition turns your voice into text for translation and questions to the AI guide.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Safe Trek KG uses your location to show you on the trail map, warn when you leave the route and attach coordinates to SOS.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

@@ -10,13 +10,31 @@ import '../../core/config.dart';
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import '../../data/models/queued_action.dart';
+import '../../data/models/trip.dart';
+import '../../services/location_service.dart';
 import '../../state/profile.dart';
 import '../../state/providers.dart';
+import '../../state/settings.dart';
 import '../../state/trip.dart';
 import '../../widgets/common.dart';
 
-/// Active trip: big countdown, altitude, remaining distance, GPS & network status,
-/// I Returned / Extend / Check-in / SOS / Share Live Trip.
+/// What the automatic SMS fallback is doing (shown in the SOS sheet).
+enum SosSmsState { waitingServer, sending, sent, openedApp, failed, noNumber, notNeeded }
+
+SosSmsState sosSmsStateOf(SmsSendResult r) => switch (r) {
+      SmsSendResult.sent => SosSmsState.sent,
+      SmsSendResult.openedApp => SosSmsState.openedApp,
+      SmsSendResult.failed => SosSmsState.failed,
+      SmsSendResult.noNumber => SosSmsState.noNumber,
+    };
+
+String smsResultText(BuildContext context, SmsSendResult r, String phone) => switch (r) {
+      SmsSendResult.sent => context.l10n.smsSent(phone),
+      SmsSendResult.openedApp => context.l10n.smsOpenedApp,
+      SmsSendResult.failed => context.l10n.smsFailed,
+      SmsSendResult.noNumber => context.l10n.smsNoNumber,
+    };
+
 class ActiveTripScreen extends ConsumerStatefulWidget {
   const ActiveTripScreen({super.key});
 
@@ -33,6 +51,8 @@ class _ActiveTripScreenState extends ConsumerState<ActiveTripScreen> {
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
+    // Did a relative open the Telegram invite? (status, alert level, bot name)
+    WidgetsBinding.instance.addPostFrameCallback((_) => ref.read(tripProvider.notifier).refreshFromServer());
   }
 
   @override
@@ -63,23 +83,68 @@ class _ActiveTripScreenState extends ConsumerState<ActiveTripScreen> {
     final l = context.l10n;
     final ok = await _confirm(l.tripSosConfirmTitle, body: l.tripSosConfirmBody, ok: l.tripSosSend, color: StkColors.emergency);
     if (!ok || !mounted) return;
+    final notifier = ref.read(tripProvider.notifier);
     final fix = ref.read(locationProvider).fix;
-    final trip = ref.read(tripProvider);
-    final action = await ref.read(tripProvider.notifier).sos(fix);
-    if (!mounted || action == null || trip == null) return;
-    final sms = buildSosSms(
-      tripId: trip.serverId?.toString() ?? trip.localId.substring(0, 8),
-      fix: fix,
-      time: DateTime.now(),
-      routeName: localized(trip.routeName, 'en'),
-    );
-    final contact = ref.read(profileProvider)?.contactPhone ?? '';
+    final action = await notifier.sos(fix);
+    if (!mounted || action == null) return;
+    final sms = await notifier.sosSmsText(fix);
+    if (!mounted) return;
+    final smsState = ValueNotifier(SosSmsState.waitingServer);
+    // Automatic fallback: no internet, or the server does not confirm the SOS => SMS via the SIM card.
+    unawaited(_autoSmsFallback(action, fix, smsState));
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (ctx) => _SosSheet(idempotencyKey: action.idempotencyKey, smsText: sms, contactPhone: contact),
+      builder: (ctx) => _SosSheet(idempotencyKey: action.idempotencyKey, smsText: sms, fix: fix, smsState: smsState),
     );
+  }
+
+  Future<void> _autoSmsFallback(QueuedAction action, LocationFix? fix, ValueNotifier<SosSmsState> state) async {
+    final notifier = ref.read(tripProvider.notifier);
+    // Ask for SEND_SMS right away (gracefully: never re-asks after "don't ask again").
+    unawaited(ref.read(smsServiceProvider).ensurePermission());
+    if (await notifier.waitDelivered(action.idempotencyKey)) {
+      state.value = SosSmsState.notNeeded;
+      return;
+    }
+    state.value = SosSmsState.sending;
+    state.value = sosSmsStateOf(await notifier.sendSosSms(fix));
+  }
+
+  Future<void> _editSmsPhone() async {
+    final l = context.l10n;
+    final current = effectiveSmsPhone(ref.read(settingsProvider), ref.read(profileProvider)?.contactPhone);
+    final v = await editTextDialog(context,
+        title: l.settingsEmergencySms, initial: current, hint: '+996…', keyboard: TextInputType.phone,
+        validate: (v) => cleanPhone(v).length < 3 ? l.smsNoNumber : null);
+    if (v != null) ref.read(settingsProvider.notifier).setEmergencySmsPhone(v);
+  }
+
+  Future<void> _editContactChatId(LocalTrip trip) async {
+    final l = context.l10n;
+    final v = await editTextDialog(context,
+        title: l.tripContactTelegramId, initial: trip.emergencyTelegramChatId, hint: l.tripContactTelegramIdHint,
+        keyboard: const TextInputType.numberWithOptions(signed: true),
+        validate: (v) => v.isEmpty || telegramChatIdPattern.hasMatch(v) ? null : l.invalidTelegramId);
+    if (v != null) await ref.read(tripProvider.notifier).updateContacts(chatId: v);
+  }
+
+  Future<void> _editUsername(LocalTrip trip) async {
+    final l = context.l10n;
+    final v = await editTextDialog(context,
+        title: l.tripTelegramUsername, initial: trip.telegramUsername, hint: '@username',
+        validate: (v) {
+          final u = normalizeTelegramUsername(v) ?? '';
+          return u.isEmpty || telegramUsernamePattern.hasMatch(u) ? null : l.invalidTelegramUsername;
+        });
+    if (v != null) await ref.read(tripProvider.notifier).updateContacts(username: v);
+  }
+
+  void _inviteTelegram(LocalTrip trip) {
+    final l = context.l10n;
+    final link = telegramWatchLink(ref.read(settingsProvider).telegramBotUsername, trip.token);
+    SharePlus.instance.share(ShareParams(text: l.tripInviteMessage(link), subject: l.tripInviteTelegram));
   }
 
   Future<void> _extend() async {
@@ -301,6 +366,15 @@ class _ActiveTripScreenState extends ConsumerState<ActiveTripScreen> {
             ),
           ]),
         ),
+        _EmergencyContactsCard(
+          trip: trip,
+          smsPhone: effectiveSmsPhone(ref.watch(settingsProvider), ref.watch(profileProvider)?.contactPhone),
+          onInvite: () => _inviteTelegram(trip),
+          onEditChatId: () => _editContactChatId(trip),
+          onEditSmsPhone: _editSmsPhone,
+          onEditUsername: () => _editUsername(trip),
+          onShareNearby: (v) => ref.read(tripProvider.notifier).updateContacts(shareNearby: v),
+        ),
         // SOS — large, red, at the bottom where the thumb reaches.
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
@@ -332,17 +406,89 @@ class _ActiveTripScreenState extends ConsumerState<ActiveTripScreen> {
   }
 }
 
-/// After SOS: live delivery status + SMS / 112 fallbacks.
+/// Telegram relative (deep-link invite or typed chat id), SMS number, nearby-hikers opt-in.
+class _EmergencyContactsCard extends StatelessWidget {
+  const _EmergencyContactsCard({
+    required this.trip,
+    required this.smsPhone,
+    required this.onInvite,
+    required this.onEditChatId,
+    required this.onEditSmsPhone,
+    required this.onEditUsername,
+    required this.onShareNearby,
+  });
+
+  final LocalTrip trip;
+  final String smsPhone;
+  final VoidCallback onInvite;
+  final VoidCallback onEditChatId;
+  final VoidCallback onEditSmsPhone;
+  final VoidCallback onEditUsername;
+  final ValueChanged<bool> onShareNearby;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Text(l.tripEmergencyTitle, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+        ),
+        ListTile(
+          key: const Key('trip_contact_status'),
+          leading: Icon(Icons.telegram, color: trip.contactLinked ? StkColors.success : StkColors.warning),
+          title: Text(trip.contactLinked ? l.tripContactLinked : l.tripContactNotLinked),
+          subtitle: Text('${l.tripContactTelegramId}: ${trip.emergencyTelegramChatId ?? '—'}'),
+          trailing: IconButton(tooltip: l.tripContactTelegramId, icon: const Icon(Icons.edit), onPressed: onEditChatId),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: FilledButton.tonalIcon(
+            key: const Key('trip_invite_telegram'),
+            onPressed: onInvite,
+            icon: const Icon(Icons.person_add_alt_1),
+            label: Text(l.tripInviteTelegram),
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.sms_outlined, color: StkColors.emergency),
+          title: Text(l.settingsEmergencySms),
+          subtitle: Text(smsPhone.isEmpty ? l.smsNoNumber : '$smsPhone · ${l.settingsEmergencySmsHint}'),
+          trailing: IconButton(tooltip: l.settingsEmergencySms, icon: const Icon(Icons.edit), onPressed: onEditSmsPhone),
+        ),
+        SwitchListTile(
+          value: trip.shareNearby,
+          onChanged: onShareNearby,
+          secondary: const Icon(Icons.groups_outlined),
+          title: Text(l.tripShareNearby),
+          subtitle: Text(l.tripShareNearbyBody),
+        ),
+        ListTile(
+          leading: const Icon(Icons.alternate_email),
+          title: Text(l.tripTelegramUsername),
+          subtitle: Text(trip.telegramUsername == null ? '—' : '@${trip.telegramUsername}'),
+          trailing: IconButton(tooltip: l.tripTelegramUsername, icon: const Icon(Icons.edit), onPressed: onEditUsername),
+        ),
+      ]),
+    );
+  }
+}
+
+/// After SOS: live delivery status, automatic SMS fallback status, manual SMS and 112.
 class _SosSheet extends ConsumerWidget {
-  const _SosSheet({required this.idempotencyKey, required this.smsText, required this.contactPhone});
+  const _SosSheet({required this.idempotencyKey, required this.smsText, required this.fix, required this.smsState});
   final String idempotencyKey;
   final String smsText;
-  final String contactPhone;
+  final LocationFix? fix;
+  final ValueNotifier<SosSmsState> smsState;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final queue = ref.watch(actionQueueProvider);
+    final phone = effectiveSmsPhone(ref.watch(settingsProvider), ref.watch(profileProvider)?.contactPhone);
     QueuedAction? action;
     for (final a in queue.items) {
       if (a.idempotencyKey == idempotencyKey) action = a;
@@ -360,6 +506,28 @@ class _SosSheet extends ConsumerWidget {
           ]),
           const SizedBox(height: 8),
           Text(delivered ? l.tripSosSent : l.tripSosQueued, style: const TextStyle(fontWeight: FontWeight.w600)),
+          ValueListenableBuilder<SosSmsState>(
+            valueListenable: smsState,
+            builder: (context, st, _) {
+              final (String? text, Color color) = switch (st) {
+                SosSmsState.waitingServer || SosSmsState.notNeeded => (null, StkColors.success),
+                SosSmsState.sending => (l.smsAutoSending, StkColors.warning),
+                SosSmsState.sent => (l.smsSent(phone), StkColors.success),
+                SosSmsState.openedApp => (l.smsOpenedApp, StkColors.warning),
+                SosSmsState.failed => (l.smsFailed, StkColors.emergency),
+                SosSmsState.noNumber => (l.smsNoNumber, StkColors.emergency),
+              };
+              if (text == null) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(children: [
+                  Icon(Icons.sms, color: color),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(text, key: const Key('sos_sms_status'), style: TextStyle(color: color, fontWeight: FontWeight.w700))),
+                ]),
+              );
+            },
+          ),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(10),
@@ -368,10 +536,15 @@ class _SosSheet extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
+            key: const Key('sos_send_sms'),
             style: FilledButton.styleFrom(backgroundColor: StkColors.emergency),
-            onPressed: () => launchUrl(smsUri(contactPhone, smsText)),
+            onPressed: () async {
+              final r = await ref.read(tripProvider.notifier).sendSosSms(fix);
+              smsState.value = sosSmsStateOf(r);
+              if (context.mounted) showSnack(context, smsResultText(context, r, phone));
+            },
             icon: const Icon(Icons.sms),
-            label: Text(l.tripSosSms),
+            label: Text(phone.isEmpty ? l.smsSendManual : '${l.smsSendManual} · $phone'),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(

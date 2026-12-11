@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../services/phrasebook.dart';
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
+import '../../widgets/mic_button.dart';
 import 'chat_controller.dart';
 import 'recommendation_card.dart';
 
@@ -91,34 +92,49 @@ class _ChatTabState extends ConsumerState<ChatTab> {
       Expanded(
         child: ListView(controller: _scroll, padding: const EdgeInsets.symmetric(vertical: 8), children: [
           _Bubble(fromUser: false, text: l.assistantWelcome),
-          if (entries.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Wrap(spacing: 8, runSpacing: 4, children: [
-                for (final s in [l.assistantSuggest1, l.assistantSuggest2, l.assistantSuggest3])
-                  ActionChip(label: Text(s), onPressed: () => _send(s)),
-              ]),
-            ),
           for (final e in entries) ...[
             _Bubble(
               fromUser: e.fromUser,
               text: e.offline ? _offlineAnswer(e.text) : e.text,
-              footer: e.response == null
-                  ? null
-                  : l.assistantEngine(e.response!['engine'] == 'llm' ? 'Claude' : 'Rule-Based'),
+              footer: e.response == null ? null : l.assistantEngine(engineLabel(e.response!)),
             ),
             if (e.response != null) RecommendationCard(response: e.response!),
           ],
           if (busy) const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator())),
         ]),
       ),
+      // Quick-action starter chips stay available above the free-text / voice input.
+      SizedBox(
+        height: 44,
+        child: SingleChildScrollView(
+          key: const Key('chat_chips'),
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(children: [
+            for (final s in [l.assistantSuggest1, l.assistantSuggest2, l.assistantSuggest3, l.assistantSuggest4])
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: ActionChip(label: Text(s), onPressed: busy ? null : () => _send(s)),
+              ),
+          ]),
+        ),
+      ),
       SafeArea(
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
           child: Row(children: [
+            MicButton(
+              lang: () => context.contentLang,
+              onText: (t) => setState(() => _input.text = t),
+              onDone: (t) {
+                if (t.trim().isNotEmpty && !ref.read(chatProvider.notifier).busy) _send(t);
+              },
+            ),
+            const SizedBox(width: 6),
             Expanded(
               child: TextField(
+                key: const Key('chat_input'),
                 controller: _input,
                 minLines: 1,
                 maxLines: 4,
@@ -139,6 +155,13 @@ class _ChatTabState extends ConsumerState<ChatTab> {
       ),
     ]);
   }
+}
+
+/// Footer label for an assistant answer: which engine produced it.
+String engineLabel(Map<String, dynamic> response) {
+  if (response['engine'] != 'llm') return 'Rule-Based';
+  final provider = '${response['provider'] ?? ''}${response['model'] ?? ''}'.toLowerCase();
+  return provider.contains('gemini') ? 'Gemini' : 'Claude';
 }
 
 class _Bubble extends StatelessWidget {
@@ -192,6 +215,7 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
   Map<String, String> _out = const {};
   String? _note;
   bool _important = false;
+  bool _fromVoice = false;
 
   @override
   void dispose() {
@@ -234,6 +258,9 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
       _note = note;
       _important = important;
     });
+    // Voice in → voice out: read the translation aloud for the person you are talking to.
+    if (_fromVoice && (out[_target] ?? '').isNotEmpty) await _speak(out[_target]!, _target);
+    _fromVoice = false;
   }
 
   Future<void> _speak(String text, String lang) async {
@@ -274,12 +301,29 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
         ),
       ]),
       const SizedBox(height: 12),
-      TextField(
-        controller: _input,
-        minLines: 2,
-        maxLines: 5,
-        decoration: InputDecoration(labelText: l.translatorInput),
-      ),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+          child: TextField(
+            controller: _input,
+            minLines: 2,
+            maxLines: 5,
+            decoration: InputDecoration(labelText: l.translatorInput),
+          ),
+        ),
+        const SizedBox(width: 8),
+        MicButton(
+          key: const Key('translator_mic'),
+          size: 30,
+          lang: () => _source ?? context.contentLang,
+          onText: (t) => setState(() => _input.text = t),
+          onDone: (t) {
+            if (t.trim().isEmpty) return;
+            _input.text = t;
+            _fromVoice = true;
+            _translate();
+          },
+        ),
+      ]),
       const SizedBox(height: 12),
       FilledButton.icon(
         onPressed: _busy ? null : _translate,

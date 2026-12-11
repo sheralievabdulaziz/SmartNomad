@@ -76,7 +76,7 @@ jobs:
         run: flutter test
 
       - name: Build release APK
-        run: flutter build apk --release --dart-define=API_BASE_URL=${{ env.API_BASE_URL }}
+        run: flutter build apk --release --dart-define=API_BASE_URL=${{ env.API_BASE_URL }} --dart-define=RESCUE_SMS_NUMBER=${{ vars.RESCUE_SMS_NUMBER }} --dart-define=TELEGRAM_BOT_USERNAME=${{ vars.TELEGRAM_BOT_USERNAME || 'SafeTrekKGBot' }}
 
       - name: Rename APK
         run: |

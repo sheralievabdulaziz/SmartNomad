@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,39 +9,54 @@ import 'package:uuid/uuid.dart';
 
 import '../core/config.dart';
 import '../core/geo.dart';
+import '../core/l10n.dart' show localized;
+import '../data/api_client.dart';
 import '../data/models/queued_action.dart';
 import '../data/models/route.dart';
 import '../data/models/trip.dart';
 import '../services/location_service.dart';
 import '../services/notification_service.dart';
+import '../services/sms_service.dart';
+import 'profile.dart';
 import 'providers.dart';
 import 'settings.dart';
 
-/// Text of the SMS fallback when SOS cannot reach the server.
-String buildSosSms({
-  required String tripId,
-  required LocationFix? fix,
-  required DateTime time,
-  String? routeName,
-}) {
-  final b = StringBuffer('SAFETREK SOS\n')..writeln('Trip ID: $tripId');
-  if (routeName != null && routeName.isNotEmpty) b.writeln('Route: $routeName');
-  if (fix != null) {
-    b
-      ..writeln('LAT: ${fix.lat.toStringAsFixed(6)}')
-      ..writeln('LON: ${fix.lon.toStringAsFixed(6)}')
-      ..writeln('Altitude: ${fix.altitude == null ? '?' : '${fix.altitude!.round()} m'}')
-      ..writeln('Accuracy: ${fix.accuracy == null ? '?' : '±${fix.accuracy!.round()} m'}');
-  } else {
-    b.writeln('LAT/LON: unknown (no GPS fix)');
+export '../services/sms_service.dart' show SmsSendResult, buildSosSms, cleanPhone, smsUri;
+
+/// Telegram chat id (numeric; negative for groups) — same rule as the backend.
+final telegramChatIdPattern = RegExp(r'^-?\d{3,20}$');
+
+/// Telegram username without "@" (5–32 letters, digits, underscore).
+final telegramUsernamePattern = RegExp(r'^[A-Za-z0-9_]{5,32}$');
+
+String? normalizeTelegramUsername(String? v) {
+  if (v == null) return null;
+  var u = v.trim();
+  for (final p in ['https://t.me/', 'http://t.me/', 't.me/', '@']) {
+    if (u.toLowerCase().startsWith(p)) u = u.substring(p.length);
   }
-  b.write('Time: ${time.toUtc().toIso8601String().split('.').first}Z');
-  return b.toString();
+  return u;
 }
 
-/// `sms:` URI that opens the system SMS app with a pre-filled body.
-Uri smsUri(String phone, String body) =>
-    Uri.parse('sms:${phone.replaceAll(RegExp(r'[^0-9+]'), '')}?body=${Uri.encodeComponent(body)}');
+/// Random URL-safe token (sent as `client_share_token`).
+String newClientToken([Random? rnd]) {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  final r = rnd ?? Random.secure();
+  return List.generate(16, (_) => chars[r.nextInt(chars.length)]).join();
+}
+
+/// `https://t.me/<bot>?start=watch_<trip_token>` — a relative opens it and presses Start.
+String telegramWatchLink(String botUsername, String token) =>
+    'https://t.me/${botUsername.replaceFirst('@', '')}?start=watch_$token';
+
+/// The number the offline SOS SMS goes to: the user's setting, else the build-time demo rescue number,
+/// else the profile's emergency contact.
+String effectiveSmsPhone(AppSettings s, String? contactPhone) {
+  for (final v in [s.emergencySmsPhone, AppConfig.defaultRescueSmsNumber, contactPhone]) {
+    if (v != null && v.trim().isNotEmpty) return v.trim();
+  }
+  return '';
+}
 
 /// The current trip (planned or active). Every state change is written to the Offline Action
 /// Queue, so it works without signal and is delivered exactly once later.
@@ -94,7 +110,96 @@ class TripNotifier extends Notifier<LocalTrip?> {
       shareUrl: url,
       serverStatus: server['status'] as String?,
       alertLevel: (server['current_alert_level'] as num?)?.toInt(),
+      contactLinked: server['emergency_contact_linked'] as bool?,
     ));
+  }
+
+  /// Pull the server view of the trip (status, alert level, whether a relative linked Telegram).
+  Future<void> refreshFromServer() async {
+    final t = state;
+    if (t == null || t.serverId == null || !ref.read(connectivityProvider).isOnline) return;
+    try {
+      final server = await ref.read(apiClientProvider).trip(t.serverId!);
+      final cur = state;
+      if (cur == null || cur.localId != t.localId) return;
+      await _persist(cur.copyWith(
+        serverStatus: server['status'] as String?,
+        alertLevel: (server['current_alert_level'] as num?)?.toInt(),
+        contactLinked: server['emergency_contact_linked'] as bool?,
+        shareToken: server['share_token'] as String?,
+      ));
+    } on ApiException catch (_) {}
+    try {
+      final st = await ref.read(apiClientProvider).telegramStatus();
+      final bot = st['bot_username'] as String?;
+      if (bot != null) ref.read(settingsProvider.notifier).setTelegramBotUsername(bot);
+    } on ApiException catch (_) {}
+  }
+
+  /// Emergency Telegram chat id / own username / nearby opt-in. Works offline (queued `update`).
+  Future<void> updateContacts({String? chatId, String? username, bool? shareNearby}) async {
+    final t = state;
+    if (t == null) return;
+    final user = username == null ? null : (normalizeTelegramUsername(username) ?? '');
+    await _persist(t.withContacts(chatId: chatId, username: user, shareNearby: shareNearby));
+    await _enqueue(QueueActionType.updateTrip, {
+      if (chatId != null) 'emergency_telegram_chat_id': chatId.trim(),
+      'telegram_username': ?user,
+      'share_location_nearby': ?shareNearby,
+    });
+  }
+
+  /// The offline SOS SMS text for the current trip.
+  Future<String> sosSmsText(LocationFix? fix) async {
+    final t = state;
+    final profile = ref.read(profileProvider);
+    final battery = await ref.read(smsServiceProvider).batteryLevel();
+    final lang = ref.read(settingsProvider).languageCode;
+    return buildSosSms(
+      name: profile?.name ?? '',
+      route: t == null ? '' : localized(t.routeName, const {'ky', 'ru', 'en'}.contains(lang) ? lang! : 'ru'),
+      token: t?.token ?? '-',
+      fix: fix,
+      batteryPct: battery,
+    );
+  }
+
+  /// Send the SOS through the SIM card (or open the SMS app pre-filled).
+  Future<SmsSendResult> sendSosSms(LocationFix? fix) async {
+    final phone = effectiveSmsPhone(ref.read(settingsProvider), ref.read(profileProvider)?.contactPhone);
+    if (phone.isEmpty) return SmsSendResult.noNumber;
+    return ref.read(smsServiceProvider).send(phone, await sosSmsText(fix));
+  }
+
+  /// SOS with automatic SMS fallback: the SOS is queued (delivered by the action queue); if the device
+  /// is offline, or the server does not confirm it in [wait] (failure, timeout, cold start), the SMS is
+  /// sent automatically. Returns null when the server confirmed the SOS (no SMS needed).
+  Future<SmsSendResult?> sosFallbackIfUndelivered(QueuedAction action, LocationFix? fix,
+      {Duration wait = AppConfig.sosServerWait}) async {
+    if (await waitDelivered(action.idempotencyKey, wait: wait)) return null;
+    return sendSosSms(fix);
+  }
+
+  /// true once the server confirmed the queued action; false when offline, rejected, after a failed
+  /// delivery attempt or when [wait] runs out.
+  Future<bool> waitDelivered(String key, {Duration wait = AppConfig.sosServerWait}) async {
+    final q = ref.read(actionQueueProvider);
+    final deadline = DateTime.now().add(wait);
+    while (true) {
+      if (!ref.read(connectivityProvider).isOnline) return false;
+      QueuedAction? a;
+      for (final x in q.items) {
+        if (x.idempotencyKey == key) a = x;
+      }
+      if (a != null) {
+        if (a.status == QueueStatus.delivered) return true;
+        if (a.status == QueueStatus.rejected) return false;
+        // One delivery attempt already failed (network error / timeout / 5xx): don't wait for backoff.
+        if (a.attempts > 0 && a.status.isOpen && !q.isFlushing) return false;
+      }
+      if (DateTime.now().isAfter(deadline)) return false;
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
   }
 
   Future<QueuedAction> _enqueue(QueueActionType type, [Map<String, dynamic> payload = const {}]) {
@@ -109,8 +214,14 @@ class TripNotifier extends Notifier<LocalTrip?> {
     int groupSize = 1,
     String? notes,
     bool startNow = false,
+    String? emergencyTelegramChatId,
+    String? telegramUsername,
+    bool shareNearby = false,
   }) async {
     final now = DateTime.now();
+    final token = newClientToken();
+    final chat = (emergencyTelegramChatId ?? '').trim();
+    final user = normalizeTelegramUsername(telegramUsername) ?? '';
     final trip = LocalTrip(
       localId: _uuid.v4(),
       routeId: route.id,
@@ -121,6 +232,11 @@ class TripNotifier extends Notifier<LocalTrip?> {
       status: startNow ? 'active' : 'planned',
       actualStart: startNow ? now : null,
       notes: notes,
+      clientToken: token,
+      emergencyTelegramChatId: chat.isEmpty ? null : chat,
+      telegramUsername: user.isEmpty ? null : user,
+      shareNearby: shareNearby,
+      contactLinked: chat.isNotEmpty,
     );
     await _persist(trip);
     ref.read(settingsProvider.notifier).selectRoute(route.id);
@@ -131,6 +247,10 @@ class TripNotifier extends Notifier<LocalTrip?> {
       'expected_return_time': expectedReturn.toUtc().toIso8601String(),
       if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
       'start_now': startNow,
+      'client_share_token': token,
+      if (chat.isNotEmpty) 'emergency_telegram_chat_id': chat,
+      if (user.isNotEmpty) 'telegram_username': user,
+      'share_location_nearby': shareNearby,
     });
     return trip;
   }

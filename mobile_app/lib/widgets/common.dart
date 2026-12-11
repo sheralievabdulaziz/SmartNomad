@@ -221,6 +221,7 @@ String queueActionLabel(BuildContext context, QueueActionType t) => switch (t) {
       QueueActionType.gps => context.l10n.qActionGps,
       QueueActionType.checkIn => context.l10n.qActionCheckIn,
       QueueActionType.cancel => context.l10n.qActionCancel,
+      QueueActionType.updateTrip => context.l10n.qActionUpdate,
     };
 
 String formatDuration(Duration d) {
@@ -241,3 +242,47 @@ void showSnack(BuildContext context, String text, {Color? color}) {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(text), backgroundColor: color, behavior: SnackBarBehavior.floating));
 }
+
+/// Text input dialog used for the emergency SMS number / Telegram fields.
+Future<String?> editTextDialog(
+  BuildContext context, {
+  required String title,
+  String? initial,
+  String? hint,
+  TextInputType? keyboard,
+  String? Function(String)? validate,
+}) {
+  final c = TextEditingController(text: initial ?? '');
+  String? error;
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          keyboardType: keyboard,
+          decoration: InputDecoration(hintText: hint, errorText: error, errorMaxLines: 3),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(context.l10n.commonCancel)),
+          FilledButton(
+            onPressed: () {
+              final e = validate?.call(c.text.trim());
+              if (e != null) {
+                setState(() => error = e);
+                return;
+              }
+              Navigator.pop(ctx, c.text.trim());
+            },
+            child: Text(context.l10n.commonSave),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Active trip: big countdown, altitude, remaining distance, GPS & network status,
+/// I Returned / Extend / Check-in / SOS / Share Live Trip.

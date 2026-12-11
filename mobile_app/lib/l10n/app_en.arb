@@ -547,5 +547,67 @@
   "permOpenSettings": "Open settings",
   "notifReturnSoonTitle": "Return time is close",
   "notifReturnSoonBody": "Press “I Returned” or extend the trip, otherwise your contact will be alerted.",
-  "notifOverdueTitle": "You are overdue"
+  "notifOverdueTitle": "You are overdue",
+  "settingsEmergencySms": "Emergency SMS number",
+  "settingsEmergencySmsHint": "When there is no internet, SOS is sent to this number via the SIM card.",
+  "tripEmergencyTitle": "Emergency contacts",
+  "tripContactTelegramId": "Telegram ID of a close person",
+  "tripContactTelegramIdHint": "Numeric chat id, e.g. 123456789 (optional)",
+  "tripInviteTelegram": "Invite a close person in Telegram",
+  "tripInviteMessage": "I'm hiking with Safe Trek KG. Open this link and press Start — you will receive my SOS, overdue and missed-checkpoint alerts: {url}",
+  "@tripInviteMessage": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "tripContactLinked": "Close person linked in Telegram ✅",
+  "tripContactNotLinked": "No close person linked in Telegram yet",
+  "tripTelegramUsername": "Your Telegram username (optional)",
+  "tripShareNearby": "Show me to hikers nearby",
+  "tripShareNearbyBody": "Opt-in: hikers within 10 km see your approximate position and can write to you in Telegram.",
+  "invalidTelegramId": "Enter a numeric Telegram chat id (e.g. 123456789)",
+  "invalidTelegramUsername": "Username: 5–32 Latin letters, digits or _",
+  "smsSendManual": "Send by SMS",
+  "smsSent": "SOS SMS sent via the SIM card to {phone}",
+  "@smsSent": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "smsOpenedApp": "SMS app opened with your SOS text — tap Send",
+  "smsFailed": "Could not send the SMS. Call 112.",
+  "smsNoNumber": "Set the emergency SMS number first",
+  "smsAutoSending": "No connection to the server — sending SOS by SMS…",
+  "smsConfirmTitle": "Send SOS by SMS to {phone}?",
+  "@smsConfirmTitle": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "nearbyTitle": "Hikers nearby",
+  "nearbyEmpty": "No hikers are sharing their position nearby.",
+  "nearbyNeedsAccount": "Sync your account in Profile to see hikers nearby.",
+  "nearbyWriteTelegram": "Write in Telegram",
+  "nearbyDistance": "{km} km away",
+  "@nearbyDistance": {
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "nearbyNeedsHelp": "overdue — may need help",
+  "voiceInput": "Voice input",
+  "voiceListening": "Listening…",
+  "voiceUnavailable": "Speech recognition is not available on this device.",
+  "voiceLangFallback": "Kyrgyz speech recognition is not available — listening in Russian.",
+  "permMicDenied": "Microphone permission denied",
+  "assistantSuggest4": "What to do if someone gets altitude sickness?",
+  "qActionUpdate": "Update trip contacts"
 }

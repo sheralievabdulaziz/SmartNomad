@@ -2,31 +2,97 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:safe_trek_kg/data/models/trip.dart';
 import 'package:safe_trek_kg/data/models/user_profile.dart';
 import 'package:safe_trek_kg/services/location_service.dart';
+import 'package:safe_trek_kg/features/assistant/assistant_screen.dart' show engineLabel;
+import 'package:safe_trek_kg/services/speech_service.dart';
+import 'package:safe_trek_kg/state/nearby.dart';
+import 'package:safe_trek_kg/state/settings.dart';
 import 'package:safe_trek_kg/state/trip.dart';
 
 void main() {
   final fix = LocationFix(lat: 42.545123, lon: 74.501987, altitude: 2687.4, accuracy: 7.6, time: DateTime.utc(2026, 12, 10, 9, 30));
 
-  test('SOS SMS contains everything rescuers need', () {
-    final sms = buildSosSms(tripId: '42', fix: fix, time: DateTime.utc(2026, 12, 10, 9, 31, 5), routeName: 'Ala-Archa');
-    expect(sms, startsWith('SAFETREK SOS'));
-    expect(sms, contains('Trip ID: 42'));
-    expect(sms, contains('LAT: 42.545123'));
-    expect(sms, contains('LON: 74.501987'));
-    expect(sms, contains('Altitude: 2687 m'));
-    expect(sms, contains('Accuracy: ±8 m'));
-    expect(sms, contains('Time: 2026-12-10T09:31:05Z'));
+  test('SOS SMS has the exact format the backend webhook parses', () {
+    final sms = buildSosSms(name: 'Aibek', route: 'Ала-Арча', token: 'AbC_def-123456', fix: fix, batteryPct: 37);
+    expect(
+      sms,
+      'SOS! Aibek (Ала-Арча). Координаты: 42.545123, 74.501987 '
+      '(https://maps.google.com/?q=42.545123,74.501987). Батарея: 37%. Trip: AbC_def-123456',
+    );
   });
 
-  test('SOS SMS without GPS fix says so', () {
-    expect(buildSosSms(tripId: 'x', fix: null, time: DateTime.utc(2026)), contains('no GPS fix'));
+  test('SOS SMS without GPS fix or battery says so', () {
+    final sms = buildSosSms(name: '', route: '', token: 'tok', fix: null);
+    expect(sms, 'SOS! Safe Trek KG (?). Координаты: нет GPS. Батарея: ?%. Trip: tok');
   });
 
   test('sms: URI keeps the body intact', () {
-    final uri = smsUri('+996 (555) 12-34', 'SAFETREK SOS\nLAT: 1');
+    final uri = smsUri('+996 (555) 12-34', 'SOS! A (B). Trip: x');
     expect(uri.scheme, 'sms');
     expect(uri.path, '+9965551234');
-    expect(Uri.decodeComponent(uri.query.substring(5)), 'SAFETREK SOS\nLAT: 1');
+    expect(Uri.decodeComponent(uri.query.substring(5)), 'SOS! A (B). Trip: x');
+  });
+
+  test('Telegram invite link, chat id and username rules', () {
+    expect(telegramWatchLink('@SafeTrekKGBot', 'Tok_123-abc'), 'https://t.me/SafeTrekKGBot?start=watch_Tok_123-abc');
+    expect(telegramChatIdPattern.hasMatch('123456789'), isTrue);
+    expect(telegramChatIdPattern.hasMatch('-1001234567'), isTrue);
+    expect(telegramChatIdPattern.hasMatch('@mom'), isFalse);
+    expect(normalizeTelegramUsername(' https://t.me/trek_buddy'), 'trek_buddy');
+    expect(normalizeTelegramUsername('@trek_buddy'), 'trek_buddy');
+    expect(telegramUsernamePattern.hasMatch('ab'), isFalse);
+    final t = newClientToken();
+    expect(t, hasLength(16));
+    expect(RegExp(r'^[A-Za-z0-9]+$').hasMatch(t), isTrue);
+  });
+
+  test('emergency SMS number: setting > build-time demo number > profile contact', () {
+    expect(effectiveSmsPhone(const AppSettings(emergencySmsPhone: '+996700112112'), '+996555'), '+996700112112');
+    expect(effectiveSmsPhone(const AppSettings(), '+996555000111'), '+996555000111');
+    expect(effectiveSmsPhone(const AppSettings(emergencySmsPhone: '  '), null), '');
+  });
+
+  test('LocalTrip keeps Telegram / nearby settings and the client token', () {
+    final t = LocalTrip(
+      localId: '0123456789abcdef',
+      routeId: 1,
+      routeName: const {'en': 'Ala-Archa'},
+      groupSize: 2,
+      startTime: DateTime.utc(2026),
+      expectedReturn: DateTime.utc(2026, 1, 2),
+      clientToken: 'ClientTok1234567',
+      emergencyTelegramChatId: '123456',
+      shareNearby: true,
+    );
+    final back = LocalTrip.fromJson(t.toJson());
+    expect(back.clientToken, 'ClientTok1234567');
+    expect(back.token, 'ClientTok1234567');
+    expect(back.emergencyTelegramChatId, '123456');
+    expect(back.shareNearby, isTrue);
+    expect(back.copyWith(shareToken: 'srv').token, 'srv');
+    final cleared = back.withContacts(chatId: '', username: '@hiker_one');
+    expect(cleared.emergencyTelegramChatId, isNull);
+    expect(cleared.contactLinked, isFalse);
+    expect(cleared.telegramUsername, '@hiker_one');
+    expect(cleared.clientToken, 'ClientTok1234567');
+  });
+
+  test('speech locale: Kyrgyz falls back to Russian when the recognizer lacks it', () {
+    expect(SpeechService.chooseLocale('ky', ['en_US', 'ru_RU']), ('ru_RU', true));
+    expect(SpeechService.chooseLocale('ky', ['ky_KG', 'ru_RU']), ('ky_KG', false));
+    expect(SpeechService.chooseLocale('en', ['en-GB']), ('en-GB', false));
+    expect(SpeechService.chooseLocale('ru', const []), ('ru_RU', false));
+  });
+
+  test('nearby hiker JSON and AI engine label', () {
+    final h = NearbyHiker.fromJson({
+      'trip_id': 7, 'name': 'Bakyt', 'lat': 42.56, 'lon': 74.48, 'distance_km': 1.24,
+      'telegram_username': 'bakyt_trek', 'route_name': 'Ala-Archa', 'group_size': 3, 'needs_help': false,
+    });
+    expect(h.telegramUri.toString(), 'https://t.me/bakyt_trek');
+    expect(h.groupSize, 3);
+    expect(engineLabel({'engine': 'llm', 'provider': 'gemini'}), 'Gemini');
+    expect(engineLabel({'engine': 'llm', 'model': 'claude-opus-5-5'}), 'Claude');
+    expect(engineLabel({'engine': 'rule_based'}), 'Rule-Based');
   });
 
   test('location payload matches backend LocationIn', () {

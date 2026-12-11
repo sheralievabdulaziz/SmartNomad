@@ -1,12 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/geo.dart';
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import '../../data/models/route.dart';
 import '../../services/location_service.dart';
+import '../../state/nearby.dart';
 import '../../state/providers.dart';
 import '../../state/settings.dart';
 import '../../state/trip.dart';
@@ -90,6 +92,73 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     _bridge.showCursor(p.lon, p.lat);
   }
 
+  void _pushNearby(List<NearbyHiker> hikers) {
+    _bridge.setNearby([
+      for (final h in hikers)
+        {
+          'id': h.tripId,
+          'lat': h.lat,
+          'lon': h.lon,
+          'label': '${h.name} · ${context.l10n.nearbyDistance(h.distanceKm.toStringAsFixed(1))}',
+          'help': h.needsHelp,
+        },
+    ]);
+  }
+
+  Future<void> _showNearby({int? focusTripId}) async {
+    final l = context.l10n;
+    final c = ref.read(nearbyProvider);
+    if (c.hikers.isEmpty) c.refresh();
+    var list = c.hikers;
+    if (focusTripId != null) {
+      list = [...list.where((h) => h.tripId == focusTripId), ...list.where((h) => h.tripId != focusTripId)];
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+          child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(12, 0, 12, 12), children: [
+            Text('${l.nearbyTitle} · ${list.length}', style: Theme.of(ctx).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text(l.tripShareNearbyBody, style: Theme.of(ctx).textTheme.bodySmall),
+            if (c.needsAccount) InfoBanner(text: l.nearbyNeedsAccount, color: StkColors.warning, icon: Icons.person_outline),
+            if (list.isEmpty && !c.needsAccount) Padding(padding: const EdgeInsets.all(16), child: Text(l.nearbyEmpty)),
+            for (final h in list)
+              Card(
+                color: h.needsHelp ? StkColors.emergency.withValues(alpha: 0.1) : null,
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: h.needsHelp ? StkColors.emergency : const Color(0xFF7C3AED),
+                    child: const Text('🥾'),
+                  ),
+                  title: Text('${h.name} · 👥${h.groupSize}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                  subtitle: Text([
+                    l.nearbyDistance(h.distanceKm.toStringAsFixed(1)),
+                    if (h.routeName.isNotEmpty) h.routeName,
+                    if (h.needsHelp) l.nearbyNeedsHelp,
+                  ].join(' · ')),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _bridge.flyTo(h.lon, h.lat, 15);
+                  },
+                  trailing: h.telegramUri == null
+                      ? null
+                      : FilledButton.tonalIcon(
+                          onPressed: () => launchUrl(h.telegramUri!, mode: LaunchMode.externalApplication),
+                          icon: const Icon(Icons.telegram),
+                          label: Text(l.nearbyWriteTelegram),
+                        ),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Future<void> _pickRoute() async {
     final routes = ref.read(routesProvider).value?.routes ?? const [];
     final lang = context.contentLang;
@@ -122,7 +191,9 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     final fix = ref.watch(locationProvider.select((s) => s.fix));
     final monitor = ref.watch(tripMonitorProvider);
     final online = ref.watch(isOnlineProvider);
+    final nearby = ref.watch(nearbyProvider);
 
+    ref.listen(nearbyProvider.select((c) => c.hikers), (_, hikers) => _pushNearby(hikers));
     ref.listen(locationProvider.select((s) => s.fix), (_, f) {
       if (f != null) _pushFix(f);
     });
@@ -154,6 +225,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             onCamera: (b) {
               if ((b - _bearing).abs() > 2 && mounted) setState(() => _bearing = b);
             },
+            onNearbyTap: (id) => _showNearby(focusTripId: id),
           );
 
     return Scaffold(
@@ -214,6 +286,30 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                     Text('${l.commonOffline} · ${l.mapOfflineTiles}',
                         style: const TextStyle(color: StkColors.warning, fontSize: 11, fontWeight: FontWeight.w700)),
                 ]),
+              ),
+            ),
+            // Nearby hikers (top-right)
+            Positioned(
+              right: 8,
+              top: 8,
+              child: Material(
+                color: nearby.hikers.any((h) => h.needsHelp) ? StkColors.emergency : const Color(0xFF7C3AED),
+                borderRadius: BorderRadius.circular(20),
+                elevation: 3,
+                child: InkWell(
+                  key: const Key('map_nearby'),
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: _showNearby,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.groups, color: Colors.white, size: 20),
+                      const SizedBox(width: 6),
+                      Text('${l.nearbyTitle}: ${nearby.hikers.length}',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                    ]),
+                  ),
+                ),
               ),
             ),
             // Controls (right, reachable with one thumb)

@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../services/offline_map_manager.dart';
 import '../../state/profile.dart';
 import '../../state/providers.dart';
+import '../../state/settings.dart';
 import '../../state/trip.dart';
 import '../../widgets/common.dart';
 import '../assistant/weather_summary.dart';
@@ -24,11 +25,25 @@ class _PlanTripScreenState extends ConsumerState<PlanTripScreen> {
   DateTime? _return;
   bool _startNow = true;
   bool _busy = false;
+  bool _shareNearby = false;
   final _notes = TextEditingController();
+  final _smsPhone = TextEditingController();
+  final _contactChatId = TextEditingController();
+  final _username = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void initState() {
+    super.initState();
+    _smsPhone.text = effectiveSmsPhone(ref.read(settingsProvider), ref.read(profileProvider)?.contactPhone);
+  }
 
   @override
   void dispose() {
     _notes.dispose();
+    _smsPhone.dispose();
+    _contactChatId.dispose();
+    _username.dispose();
     super.dispose();
   }
 
@@ -133,6 +148,58 @@ class _PlanTripScreenState extends ConsumerState<PlanTripScreen> {
             decoration: InputDecoration(labelText: '${l.planNotes} (${l.commonOptional})'),
           ),
         ),
+        SectionTitle(l.tripEmergencyTitle),
+        Form(
+          key: _formKey,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(children: [
+              TextFormField(
+                key: const Key('plan_sms_phone'),
+                controller: _smsPhone,
+                keyboardType: TextInputType.phone,
+                decoration: InputDecoration(
+                  labelText: l.settingsEmergencySms,
+                  helperText: l.settingsEmergencySmsHint,
+                  helperMaxLines: 2,
+                  prefixIcon: const Icon(Icons.sms_outlined),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                key: const Key('plan_contact_chat_id'),
+                controller: _contactChatId,
+                keyboardType: const TextInputType.numberWithOptions(signed: true),
+                decoration: InputDecoration(
+                  labelText: l.tripContactTelegramId,
+                  helperText: l.tripContactTelegramIdHint,
+                  prefixIcon: const Icon(Icons.telegram),
+                ),
+                validator: (v) {
+                  final t = (v ?? '').trim();
+                  return t.isEmpty || telegramChatIdPattern.hasMatch(t) ? null : l.invalidTelegramId;
+                },
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                key: const Key('plan_tg_username'),
+                controller: _username,
+                decoration: InputDecoration(labelText: l.tripTelegramUsername, prefixIcon: const Icon(Icons.alternate_email)),
+                validator: (v) {
+                  final u = normalizeTelegramUsername(v) ?? '';
+                  return u.isEmpty || telegramUsernamePattern.hasMatch(u) ? null : l.invalidTelegramUsername;
+                },
+              ),
+            ]),
+          ),
+        ),
+        SwitchListTile(
+          value: _shareNearby,
+          onChanged: (v) => setState(() => _shareNearby = v),
+          secondary: const Icon(Icons.groups_outlined),
+          title: Text(l.tripShareNearby),
+          subtitle: Text(l.tripShareNearbyBody),
+        ),
         SwitchListTile(value: _startNow, onChanged: (v) => setState(() => _startNow = v), title: Text(l.planStartNow)),
         if (pack.status != PackStatus.ready)
           Card(
@@ -158,14 +225,24 @@ class _PlanTripScreenState extends ConsumerState<PlanTripScreen> {
                       showSnack(context, l.planReturnTooEarly, color: StkColors.emergency);
                       return;
                     }
+                    if (!(_formKey.currentState?.validate() ?? true)) return;
                     setState(() => _busy = true);
+                    if (_smsPhone.text.trim().isNotEmpty) {
+                      ref.read(settingsProvider.notifier).setEmergencySmsPhone(_smsPhone.text);
+                    }
                     await ref.read(tripProvider.notifier).create(
                           route: route,
                           expectedReturn: ret,
                           groupSize: _group,
                           notes: _notes.text,
                           startNow: _startNow,
+                          emergencyTelegramChatId: _contactChatId.text,
+                          telegramUsername: _username.text,
+                          shareNearby: _shareNearby,
                         );
+                    // Ask for SEND_SMS now (not in the middle of an emergency); denial is fine —
+                    // the SMS app is opened pre-filled instead.
+                    await ref.read(smsServiceProvider).ensurePermission();
                     if (!context.mounted) return;
                     if (!ref.read(isOnlineProvider)) showSnack(context, l.planSavedOffline);
                     context.pushReplacement('/trip');

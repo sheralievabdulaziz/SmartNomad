@@ -18,6 +18,8 @@ import '../services/location_service.dart';
 import '../services/notification_service.dart';
 import '../services/offline_map_manager.dart';
 import '../services/phrasebook.dart';
+import '../services/sms_service.dart';
+import '../services/speech_service.dart';
 import '../services/tile_sources.dart';
 import '../services/tts_service.dart';
 import 'settings.dart';
@@ -105,6 +107,10 @@ final locationProvider = ChangeNotifierProvider<LocationService>((ref) => Locati
 final notificationsProvider = Provider<NotificationService>((ref) => NotificationService());
 
 final ttsProvider = Provider<TtsService>((ref) => TtsService());
+
+final smsServiceProvider = Provider<SmsService>((ref) => SmsService());
+
+final speechProvider = Provider<SpeechService>((ref) => SpeechService());
 
 final phrasebookProvider = FutureProvider<Phrasebook>(
     (ref) async => Phrasebook.parse(await rootBundle.loadString('assets/data/phrasebook.json')));
