@@ -381,5 +381,20 @@
   "voiceServerBusy": "Сервис распознавания речи перегружен — повторите через минуту или введите текст.",
   "profileTgRefresh": "Обновить статус Telegram",
   "profileTgUpdated": "Статус Telegram обновлён",
-  "profileTgNoServer": "Нет связи с сервером — показан последний известный статус"
+  "profileTgNoServer": "Нет связи с сервером — показан последний известный статус",
+  "mapYou": "Вы",
+  "mapLegendYou": "Вы",
+  "mapLegendHiker": "Другой турист",
+  "mapLegendSos": "Тревога SOS",
+  "mapLegendCheckpoint": "Контрольная точка",
+  "mapPeopleTitle": "Участники",
+  "mapPeopleBody": "Туристы на этом маршруте прямо сейчас (обновляется каждые 5 с) и туристы рядом, которые делятся местоположением.",
+  "tripRoutePeople": "Сейчас на маршруте",
+  "tripRoutePeopleEmpty": "Других туристов на маршруте сейчас нет",
+  "hikerStatusActive": "в пути",
+  "hikerStatusOverdue": "опаздывает",
+  "hikerStatusSos": "SOS — нужна помощь",
+  "hikerPingSeconds": "сигнал {n} с назад",
+  "hikerPingMinutes": "сигнал {n} мин назад",
+  "mapShowOnMap": "Показать на карте"
 }

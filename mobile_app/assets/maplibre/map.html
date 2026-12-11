@@ -11,8 +11,28 @@
     html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #1d2b24; overflow: hidden; }
     .stk-marker { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #fff; display: flex;
       align-items: center; justify-content: center; font-size: 15px; box-shadow: 0 2px 6px rgba(0,0,0,.45); }
-    .stk-user { width: 18px; height: 18px; border-radius: 50%; background: #2563EB; border: 3px solid #fff;
-      box-shadow: 0 0 0 2px rgba(37,99,235,.35), 0 2px 6px rgba(0,0,0,.45); }
+    /* People: big contrasting person icons with the name always shown above; SOS pulses red. */
+    .stk-person { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+    .stk-person-label { margin-bottom: 3px; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      border-radius: 6px; background: rgba(15,23,42,.88); color: #fff; padding: 1px 6px;
+      font: 700 12px/17px system-ui, -apple-system, Roboto, sans-serif; box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+    .stk-person-label:empty { display: none; }
+    .stk-person-icon { position: relative; width: 36px; height: 36px; border-radius: 50%; border: 3px solid #fff;
+      display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.55); background: #7C3AED; }
+    .stk-person-icon svg { width: 22px; height: 22px; fill: #fff; }
+    .stk-person.me .stk-person-icon { background: #2563EB; }
+    .stk-person.me .stk-person-label { background: #2563EB; }
+    .stk-person.overdue .stk-person-icon { background: #F59E0B; }
+    .stk-person.sos .stk-person-icon { background: #DC2626; }
+    .stk-person.sos .stk-person-label { background: #DC2626; }
+    .stk-person.sos .stk-person-icon::before, .stk-person.sos .stk-person-icon::after { content: ""; position: absolute;
+      inset: -6px; border-radius: 50%; border: 3px solid rgba(239,68,68,.9); animation: stk-halo 1.4s ease-out infinite; }
+    .stk-person.sos .stk-person-icon::after { animation-delay: .7s; }
+    @keyframes stk-halo { 0% { transform: scale(.8); opacity: 1; } 100% { transform: scale(2.1); opacity: 0; } }
+    /* Checkpoints: small numbered circles */
+    .stk-cp { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid #12372A; color: #12372A;
+      font: 800 10px/14px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.45); }
+    .stk-cp.nosig { border-style: dashed; }
     .stk-cursor { width: 14px; height: 14px; border-radius: 50%; background: #F59E0B; border: 2px solid #fff;
       box-shadow: 0 1px 4px rgba(0,0,0,.45); }
     .stk-nearby { width: 30px; height: 30px; border-radius: 50%; background: #7C3AED; border: 3px solid #fff;

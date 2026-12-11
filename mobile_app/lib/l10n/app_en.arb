@@ -693,5 +693,34 @@
   "voiceServerBusy": "The speech service is busy — try again in a minute, or use the text field.",
   "profileTgRefresh": "Refresh Telegram status",
   "profileTgUpdated": "Telegram status updated",
-  "profileTgNoServer": "No connection to the server — showing the last known status"
+  "profileTgNoServer": "No connection to the server — showing the last known status",
+  "mapYou": "You",
+  "mapLegendYou": "You",
+  "mapLegendHiker": "Other hiker",
+  "mapLegendSos": "SOS alarm",
+  "mapLegendCheckpoint": "Checkpoint",
+  "mapPeopleTitle": "Hikers",
+  "mapPeopleBody": "Hikers on this route right now (updated every 5 s) and nearby hikers who share their location.",
+  "tripRoutePeople": "On this route now",
+  "tripRoutePeopleEmpty": "No other hikers on this route right now",
+  "hikerStatusActive": "on the trail",
+  "hikerStatusOverdue": "overdue",
+  "hikerStatusSos": "SOS — needs help",
+  "hikerPingSeconds": "signal {n} s ago",
+  "@hikerPingSeconds": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "hikerPingMinutes": "signal {n} min ago",
+  "@hikerPingMinutes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "mapShowOnMap": "Show on map"
 }

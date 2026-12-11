@@ -29,7 +29,7 @@ class MapWebView extends ConsumerStatefulWidget {
   final VoidCallback onUnsupported;
   final VoidCallback? onUserPan;
   final ValueChanged<double>? onCamera; // bearing
-  final ValueChanged<int>? onNearbyTap; // trip id of a nearby hiker
+  final ValueChanged<int>? onNearbyTap; // trip id of a person tapped on the map (route hiker or nearby)
   final bool start3D;
 
   @override
@@ -99,7 +99,7 @@ class _MapWebViewState extends ConsumerState<MapWebView> {
         widget.onUserPan?.call();
       case 'camera':
         widget.onCamera?.call((msg['bearing'] as num?)?.toDouble() ?? 0);
-      case 'nearby':
+      case 'nearby' || 'person':
         final id = (msg['id'] as num?)?.toInt();
         if (id != null) widget.onNearbyTap?.call(id);
       case 'error':

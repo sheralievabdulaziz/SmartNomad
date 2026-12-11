@@ -35,6 +35,11 @@ The project has two parts:
 - **Responsible Tourist Pledge** — required before the first trip; grants the badge
   *Responsible Traveler — Kyrgyzstan*.
 - **Bottom navigation:** Home · Explore · Map · AI Assistant · Profile.
+- **Live route participants** — while the map is open or a trip is running, the app polls
+  `GET /api/routes/{route_id}/active-hikers` every 5 s, so a hiker who started first also sees everyone who joined
+  later. People are large markers with a hiker icon and a name label ("You", "Aibek"); SOS gets a red pulsing halo.
+  Checkpoints are small numbered circles (1, 2, 3…). A legend in the map corner explains the symbols; the active trip
+  screen lists who is on the route now, with distance and last ping.
 - **AI Assistant** — chat via `POST /api/ai/chat`. A recommended route comes back as a card with a colour risk level,
   Open-Meteo weather, sunset time, an elevation profile (fl_chart), a gear checklist and **Confirm route**.
   A rule-based offline answer is used when there is no network.
@@ -182,6 +187,10 @@ exactly once (`applied` / `duplicate` / `rejected`); out-of-order points never m
   below −10 °C or heavy precipitation. The app keeps the last copy for offline use.
 - `POST /api/auth/register`, `POST /api/auth/login` — passwordless upsert by phone or `device_id`, always return a
   JWT (no 409). ⚠️ Demo trade-off: anyone who knows a phone number can obtain that account's token.
+- `GET /api/routes/{route_id}/active-hikers[?exclude_trip_id]` (alias `GET /api/trips/active?route_id=`) — active
+  hikers on a route with position, first name, status `active` / `overdue` / `sos`, last ping time and
+  `poll_seconds: 5`; the requesting account and device are excluded. Hikers on the same route see each other's exact
+  position; a user without a trip on that route sees only people who opted into nearby sharing, rounded to ~100 m.
 - `GET /api/weather` — Open-Meteo (no key) with a cache; offline it falls back to a climate estimate and an
   astronomical sunrise/sunset (`offline_estimate`).
 - `GET /api/offline/packages[/{route_id}]` — tile manifest, GeoJSON, elevation profile, water/camp/danger points,

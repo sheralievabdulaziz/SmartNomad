@@ -381,5 +381,20 @@
   "voiceServerBusy": "Үн таануу кызматы бош эмес — бир мүнөттөн кийин кайталаңыз же текст жазыңыз.",
   "profileTgRefresh": "Telegram абалын жаңыртуу",
   "profileTgUpdated": "Telegram абалы жаңыртылды",
-  "profileTgNoServer": "Сервер менен байланыш жок — акыркы белгилүү абал көрсөтүлдү"
+  "profileTgNoServer": "Сервер менен байланыш жок — акыркы белгилүү абал көрсөтүлдү",
+  "mapYou": "Сиз",
+  "mapLegendYou": "Сиз",
+  "mapLegendHiker": "Башка турист",
+  "mapLegendSos": "SOS коркунучу",
+  "mapLegendCheckpoint": "Текшерүү чекити",
+  "mapPeopleTitle": "Катышуучулар",
+  "mapPeopleBody": "Ушул маршруттагы азыркы туристтер (ар 5 сек жаңыланат) жана жайгашкан жерин бөлүшкөн жакын туристтер.",
+  "tripRoutePeople": "Азыр маршрутта",
+  "tripRoutePeopleEmpty": "Азыр маршрутта башка турист жок",
+  "hikerStatusActive": "жолдо",
+  "hikerStatusOverdue": "кечигүүдө",
+  "hikerStatusSos": "SOS — жардам керек",
+  "hikerPingSeconds": "сигнал {n} сек мурун",
+  "hikerPingMinutes": "сигнал {n} мүн мурун",
+  "mapShowOnMap": "Картада көрсөтүү"
 }

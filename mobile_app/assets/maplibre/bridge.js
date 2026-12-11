@@ -159,16 +159,91 @@
     cursorMarker.setLngLat(c).addTo(map);
   }
 
+  var PERSON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.8" r="2.7"/>' +
+    '<path d="M12 8.6c-2.3 0-4.1 1.7-4.1 3.8v4.1h2.2V22h3.8v-5.5h2.2v-4.1c0-2.1-1.8-3.8-4.1-3.8z"/></svg>';
+
+  /** A person: big round icon + name always visible above it. kind: me | active | overdue | sos */
+  function personEl(name, kind) {
+    var el = document.createElement("div");
+    var label = document.createElement("div");
+    label.className = "stk-person-label";
+    var icon = document.createElement("div");
+    icon.className = "stk-person-icon";
+    icon.innerHTML = PERSON_SVG;
+    el.appendChild(label);
+    el.appendChild(icon);
+    setPerson(el, name, kind);
+    return el;
+  }
+
+  function setPerson(el, name, kind) {
+    el.className = "stk-person " + kind;
+    el.firstChild.textContent = name || "";
+  }
+
+  /** Smooth move to [lon, lat] (positions arrive every 5 s) instead of jumping. */
+  function moveSmooth(marker, to, ms) {
+    var from = marker.getLngLat();
+    if (marker._anim) cancelAnimationFrame(marker._anim);
+    var d = Math.abs(from.lng - to[0]) + Math.abs(from.lat - to[1]);
+    if (d < 1e-7 || d > 0.5) { marker.setLngLat(to); return; }
+    var t0 = performance.now(), dur = ms || 1500;
+    function step(now) {
+      var k = Math.min(1, (now - t0) / dur), e = k * (2 - k);
+      marker.setLngLat([from.lng + (to[0] - from.lng) * e, from.lat + (to[1] - from.lat) * e]);
+      marker._anim = k < 1 ? requestAnimationFrame(step) : null;
+    }
+    marker._anim = requestAnimationFrame(step);
+  }
+
   var userMarker = null;
   function drawUserDot() {
     var u = state.user;
     if (!u) { if (userMarker) { userMarker.remove(); userMarker = null; } return; }
     if (!userMarker) {
-      var el = document.createElement("div");
-      el.className = "stk-user";
-      userMarker = new maplibregl.Marker({ element: el, opacityWhenCovered: "1" });
+      userMarker = new maplibregl.Marker({ element: personEl(u.label, "me"), anchor: "bottom", opacityWhenCovered: "1" })
+        .setLngLat([u.lon, u.lat]).addTo(map);
+    } else {
+      setPerson(userMarker.getElement(), u.label, "me");
+      moveSmooth(userMarker, [u.lon, u.lat], 600);
     }
-    userMarker.setLngLat([u.lon, u.lat]).addTo(map);
+  }
+
+  // Other hikers on the route (and opt-in nearby hikers): kept by id so they glide between updates.
+  var people = {};
+  function drawPeople(list) {
+    var seen = {};
+    (list || []).forEach(function (p) {
+      var id = String(p.id);
+      seen[id] = true;
+      var kind = p.status === "sos" ? "sos" : (p.status === "overdue" ? "overdue" : "other");
+      var m = people[id];
+      if (!m) {
+        var el = personEl(p.name, kind);
+        el.addEventListener("click", function (e) { e.stopPropagation(); post({ type: "person", id: p.id }); });
+        m = people[id] = new maplibregl.Marker({ element: el, anchor: "bottom", opacityWhenCovered: "1" })
+          .setLngLat([p.lon, p.lat]).addTo(map);
+      } else {
+        setPerson(m.getElement(), p.name, kind);
+        moveSmooth(m, [p.lon, p.lat], 1500);
+      }
+    });
+    Object.keys(people).forEach(function (id) { if (!seen[id]) { people[id].remove(); delete people[id]; } });
+  }
+
+  // Route checkpoints: small numbered circles (stage 1, 2, 3 ...), never confused with people.
+  var cpMarkers = [];
+  function drawCheckpoints() {
+    cpMarkers.forEach(function (m) { m.remove(); });
+    cpMarkers = [];
+    ((state.data && state.data.checkpoints) || []).forEach(function (c) {
+      var el = document.createElement("div");
+      el.className = "stk-cp" + (c.signal === false ? " nosig" : "");
+      el.textContent = String(c.n);
+      el.title = c.label || "";
+      var popup = new maplibregl.Popup({ offset: 12, closeButton: false }).setText(c.label || String(c.n));
+      cpMarkers.push(new maplibregl.Marker({ element: el, opacityWhenCovered: "1" }).setLngLat([c.lon, c.lat]).setPopup(popup).addTo(map));
+    });
   }
 
   function drawMarkers() {
@@ -237,14 +312,16 @@
 
   window.stk = {
     setNearby: function (list) { drawNearby(list); },
+    /** [{id, lat, lon, name, status: active|overdue|sos}] */
+    setPeople: function (list) { drawPeople(list); },
     /** data: {route:[[lon,lat],...], danger:FeatureCollection, noSignal:FeatureCollection, markers:[...], bbox:[w,s,e,n]} */
     setData: function (data) {
       state.data = data; state.walked = null; state.remaining = null;
-      redraw(); drawMarkers(); fitRoute(false);
+      redraw(); drawMarkers(); drawCheckpoints(); fitRoute(false);
     },
     setProgress: function (walked, remaining) { state.walked = walked; state.remaining = remaining; redraw(); },
-    setUser: function (lat, lon, acc, heading) {
-      state.user = { lat: lat, lon: lon, acc: acc, heading: heading };
+    setUser: function (lat, lon, acc, heading, label) {
+      state.user = { lat: lat, lon: lon, acc: acc, heading: heading, label: label || "" };
       redraw();
       if (state.follow) map.easeTo({ center: [lon, lat], duration: 600, zoom: Math.max(map.getZoom(), 14.5) });
     },

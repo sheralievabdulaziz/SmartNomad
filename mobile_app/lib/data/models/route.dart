@@ -62,6 +62,12 @@ class TrekRoute {
   List<Map<String, dynamic>> get waypoints =>
       [for (final w in (json['waypoints'] as List? ?? const [])) (w as Map).cast<String, dynamic>()];
 
+  /// Signal checkpoints (stages) in walking order: `{id, name, lat, lon, radius_m, has_signal, ...}`.
+  List<Map<String, dynamic>> get checkpoints => [
+        for (final c in (json['checkpoints'] as List? ?? const []))
+          if (c is Map && c['lat'] is num && c['lon'] is num) c.cast<String, dynamic>(),
+      ];
+
   List<Map<String, dynamic>> get noSignalZones =>
       [for (final w in (json['no_signal_zones'] as List? ?? const [])) (w as Map).cast<String, dynamic>()];
 }

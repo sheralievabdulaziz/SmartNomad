@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,12 +12,14 @@ import '../../data/models/route.dart';
 import '../../services/location_service.dart';
 import '../../state/nearby.dart';
 import '../../state/providers.dart';
+import '../../state/route_hikers.dart';
 import '../../state/settings.dart';
 import '../../state/trip.dart';
 import '../../state/ui.dart';
 import '../../widgets/common.dart';
 import '../../widgets/elevation_chart.dart';
 import 'map_2d.dart';
+import 'map_people.dart';
 import 'map_bridge.dart';
 import 'map_data.dart';
 import 'map_webview.dart';
@@ -36,6 +40,67 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   Map<String, dynamic>? _data;
   GeoPoint? _cursor;
   double? _cursorKm;
+  late final RouteHikersController _hikers = ref.read(routeHikersProvider);
+  bool? _visible;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Tabs keep this screen alive while hidden: poll the route's hikers only while the map is shown.
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible != _visible) {
+      _visible = visible;
+      _hikers.setMapVisible(this, visible);
+    }
+  }
+
+  @override
+  void dispose() {
+    _hikers.setMapVisible(this, false);
+    super.dispose();
+  }
+
+  /// Everyone else on the map: hikers on this route (live, every 5 s) + opt-in nearby hikers.
+  List<MapPerson> _people() {
+    final l = context.l10n;
+    final out = <MapPerson>[
+      for (final h in _hikers.hikers)
+        MapPerson(
+          tripId: h.tripId,
+          name: h.name,
+          lat: h.lat,
+          lon: h.lon,
+          status: h.status,
+          subtitle: [hikerStatusText(l, h.status), if (h.secondsSincePing != null) pingAgoText(l, h.secondsSincePing!)].join(' · '),
+          groupSize: h.groupSize,
+          telegramUri: h.telegramUri,
+          sameRoute: true,
+        ),
+    ];
+    final ids = {for (final p in out) p.tripId};
+    for (final h in ref.read(nearbyProvider).hikers) {
+      if (ids.contains(h.tripId)) continue;
+      out.add(MapPerson(
+        tripId: h.tripId,
+        name: h.name,
+        lat: h.lat,
+        lon: h.lon,
+        status: h.needsHelp ? 'overdue' : 'active',
+        subtitle: [l.nearbyDistance(h.distanceKm.toStringAsFixed(1)), if (h.routeName.isNotEmpty) h.routeName].join(' · '),
+        groupSize: h.groupSize,
+        telegramUri: h.telegramUri,
+        sameRoute: false,
+      ));
+    }
+    return out;
+  }
+
+  void _pushPeople() {
+    if (!mounted) return;
+    _bridge.setPeople([
+      for (final p in _people()) {'id': p.tripId, 'lat': p.lat, 'lon': p.lon, 'name': p.name, 'status': p.status},
+    ]);
+  }
 
   Map<String, String> _markerLabels(BuildContext context) => {
         'start': context.l10n.markerStart,
@@ -55,10 +120,11 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     _bridge.setData(_data!);
     final fix = ref.read(locationProvider).fix;
     if (fix != null) _pushFix(fix);
+    _pushPeople();
   }
 
   void _pushFix(LocationFix fix) {
-    _bridge.setUser(fix.lat, fix.lon, fix.accuracy, fix.heading);
+    _bridge.setUser(fix.lat, fix.lon, fix.accuracy, fix.heading, context.l10n.mapYou);
     final monitor = ref.read(tripMonitorProvider);
     final along = monitor.alongM;
     final line = monitor.line;
@@ -92,24 +158,12 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     _bridge.showCursor(p.lon, p.lat);
   }
 
-  void _pushNearby(List<NearbyHiker> hikers) {
-    _bridge.setNearby([
-      for (final h in hikers)
-        {
-          'id': h.tripId,
-          'lat': h.lat,
-          'lon': h.lon,
-          'label': '${h.name} · ${context.l10n.nearbyDistance(h.distanceKm.toStringAsFixed(1))}',
-          'help': h.needsHelp,
-        },
-    ]);
-  }
-
-  Future<void> _showNearby({int? focusTripId}) async {
+  Future<void> _showPeople({int? focusTripId}) async {
     final l = context.l10n;
     final c = ref.read(nearbyProvider);
     if (c.hikers.isEmpty) c.refresh();
-    var list = c.hikers;
+    unawaited(_hikers.refresh());
+    var list = _people();
     if (focusTripId != null) {
       list = [...list.where((h) => h.tripId == focusTripId), ...list.where((h) => h.tripId != focusTripId)];
     }
@@ -121,35 +175,28 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(12, 0, 12, 12), children: [
-            Text('${l.nearbyTitle} · ${list.length}', style: Theme.of(ctx).textTheme.titleLarge),
+            Text('${l.mapPeopleTitle} · ${list.length}', style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text(l.tripShareNearbyBody, style: Theme.of(ctx).textTheme.bodySmall),
+            Text(l.mapPeopleBody, style: Theme.of(ctx).textTheme.bodySmall),
             if (c.needsAccount) InfoBanner(text: l.nearbyNeedsAccount, color: StkColors.warning, icon: Icons.person_outline),
-            if (list.isEmpty && !c.needsAccount) Padding(padding: const EdgeInsets.all(16), child: Text(l.nearbyEmpty)),
+            if (list.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text(l.tripRoutePeopleEmpty)),
             for (final h in list)
               Card(
-                color: h.needsHelp ? StkColors.emergency.withValues(alpha: 0.1) : null,
+                color: h.status == 'sos' ? StkColors.emergency.withValues(alpha: 0.12) : null,
                 child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: h.needsHelp ? StkColors.emergency : const Color(0xFF7C3AED),
-                    child: const Text('🥾'),
-                  ),
+                  leading: PersonAvatar(status: h.status),
                   title: Text('${h.name} · 👥${h.groupSize}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                  subtitle: Text([
-                    l.nearbyDistance(h.distanceKm.toStringAsFixed(1)),
-                    if (h.routeName.isNotEmpty) h.routeName,
-                    if (h.needsHelp) l.nearbyNeedsHelp,
-                  ].join(' · ')),
+                  subtitle: Text(h.subtitle),
                   onTap: () {
                     Navigator.pop(ctx);
                     _bridge.flyTo(h.lon, h.lat, 15);
                   },
                   trailing: h.telegramUri == null
                       ? null
-                      : FilledButton.tonalIcon(
+                      : IconButton.filledTonal(
+                          tooltip: l.nearbyWriteTelegram,
                           onPressed: () => launchUrl(h.telegramUri!, mode: LaunchMode.externalApplication),
                           icon: const Icon(Icons.telegram),
-                          label: Text(l.nearbyWriteTelegram),
                         ),
                 ),
               ),
@@ -191,9 +238,21 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     final fix = ref.watch(locationProvider.select((s) => s.fix));
     final monitor = ref.watch(tripMonitorProvider);
     final online = ref.watch(isOnlineProvider);
-    final nearby = ref.watch(nearbyProvider);
+    ref.watch(nearbyProvider);
+    ref.watch(routeHikersProvider);
+    final people = _people();
+    final anySos = people.any((p) => p.status == 'sos');
 
-    ref.listen(nearbyProvider.select((c) => c.hikers), (_, hikers) => _pushNearby(hikers));
+    ref.listen(nearbyProvider.select((c) => c.hikers), (_, _) => _pushPeople());
+    ref.listen(routeHikersProvider, (_, c) {
+      _pushPeople();
+      final focus = c.focusTripId;
+      if (focus != null) {
+        c.focusTripId = null;
+        final p = _people().where((h) => h.tripId == focus).firstOrNull;
+        if (p != null) _bridge.flyTo(p.lon, p.lat, 15);
+      }
+    });
     ref.listen(locationProvider.select((s) => s.fix), (_, f) {
       if (f != null) _pushFix(f);
     });
@@ -212,7 +271,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         : null;
 
     final map = use2D
-        ? Map2D(data: _data, fix: fix, walked: walked, cursor: _cursor)
+        ? Map2D(data: _data, fix: fix, walked: walked, cursor: _cursor, people: people, meLabel: l.mapYou)
         : MapWebView(
             bridge: _bridge,
             start3D: _is3D,
@@ -225,7 +284,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             onCamera: (b) {
               if ((b - _bearing).abs() > 2 && mounted) setState(() => _bearing = b);
             },
-            onNearbyTap: (id) => _showNearby(focusTripId: id),
+            onNearbyTap: (id) => _showPeople(focusTripId: id),
           );
 
     return Scaffold(
@@ -271,6 +330,9 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               top: 8,
               child: _Glass(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  // Who is who: people are big person icons, checkpoints small numbered circles.
+                  MapLegend(key: const Key('map_legend'), you: l.mapLegendYou, hiker: l.mapLegendHiker, sos: l.mapLegendSos, checkpoint: l.mapLegendCheckpoint),
+                  const SizedBox(height: 4),
                   _legend(StkColors.accent, l.mapLegendPlanned),
                   _legend(StkColors.success, l.mapLegendDone),
                   _legend(StkColors.emergency, l.mapLegendDanger),
@@ -293,19 +355,19 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               right: 8,
               top: 8,
               child: Material(
-                color: nearby.hikers.any((h) => h.needsHelp) ? StkColors.emergency : const Color(0xFF7C3AED),
+                color: anySos ? StkColors.emergency : const Color(0xFF7C3AED),
                 borderRadius: BorderRadius.circular(20),
                 elevation: 3,
                 child: InkWell(
                   key: const Key('map_nearby'),
                   borderRadius: BorderRadius.circular(20),
-                  onTap: _showNearby,
+                  onTap: _showPeople,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       const Icon(Icons.groups, color: Colors.white, size: 20),
                       const SizedBox(width: 6),
-                      Text('${l.nearbyTitle}: ${nearby.hikers.length}',
+                      Text('${l.mapPeopleTitle}: ${people.length}',
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
                     ]),
                   ),

@@ -79,6 +79,12 @@
     </aside>
     <div class="relative flex-1">
       <div id="map" style="position:absolute;top:0;right:0;bottom:0;left:0"></div>
+      <div id="map-legend" class="st-legend" style="position:absolute;right:8px;bottom:30px;z-index:5">
+        <div class="st-legend-row"><span class="st-legend-person" style="background:#22c55e"></span><span data-i18n="legend_hiker">Hiker</span></div>
+        <div class="st-legend-row"><span class="st-legend-person" style="background:#f97316"></span><span data-i18n="legend_overdue">Overdue</span></div>
+        <div class="st-legend-row"><span class="st-legend-person st-legend-sos" style="background:#ef4444"></span><span data-i18n="legend_sos">SOS alarm</span></div>
+        <div class="st-legend-row"><span class="st-legend-cp">1</span><span data-i18n="legend_cp">Checkpoint</span></div>
+      </div>
       <div id="detail" class="hidden absolute left-4 top-4 w-[400px] max-h-[calc(100%-2rem)] overflow-y-auto st-scroll bg-[#0F172A]/95 border border-slate-700 rounded-xl shadow-2xl p-4 text-sm z-10"></div>
     </div>
   </div>
@@ -103,6 +109,7 @@ const M = SafeTrekMap.create("map", { zoom: 6.3, pitch: 60 });
 const map = M.map;
 const COLORS = { green: "#22c55e", yellow: "#eab308", orange: "#f97316", red: "#ef4444", blue: "#3b82f6", gray: "#94a3b8" };
 const markers = new Map();
+const cpMarkers = new Map();
 let state = { trips: [], alerts: [] };
 let selectedTrip = null;
 let seenAlerts = null;
@@ -135,7 +142,7 @@ const I18N = {
     medical_info: "Medical info", offline_pack: "Offline pack", downloaded: "downloaded ✅", not_downloaded: "not downloaded",
     linked: "linked ✅", not_linked: "not linked", no_gps: "no GPS fix", sim: "sim.", min: "min",
     fitness: "fitness", days_in_kg: "d in KG", has_alt: "has altitude exp.", no_alt: "no altitude exp.",
-    checkpoints: "Signal checkpoints", cp_expected: "expected", cp_signal: "signal", cp_no_signal: "no signal",
+    checkpoints: "Signal checkpoints", legend_hiker: "Hiker", legend_overdue: "Overdue", legend_sos: "SOS alarm", legend_cp: "Checkpoint", cp_expected: "expected", cp_signal: "signal", cp_no_signal: "no signal",
     cp_pending: "pending", cp_passed: "passed", cp_missed: "MISSED", cp_passed_late: "passed late",
     st_draft: "draft", st_active: "active", st_returned: "returned", st_overdue_user: "overdue · tourist",
     st_overdue_contact: "overdue · contact", st_alert_rescue: "ALERT · rescue", st_cancelled: "cancelled",
@@ -170,7 +177,7 @@ const I18N = {
     medical_info: "Медицинская информация", offline_pack: "Офлайн-пакет", downloaded: "загружен ✅", not_downloaded: "не загружен",
     linked: "подключён ✅", not_linked: "не подключён", no_gps: "нет GPS", sim: "сим.", min: "мин",
     fitness: "физ. форма", days_in_kg: "дн. в КР", has_alt: "есть высотный опыт", no_alt: "нет высотного опыта",
-    checkpoints: "Контрольные точки связи", cp_expected: "ожидается", cp_signal: "есть связь", cp_no_signal: "нет связи",
+    checkpoints: "Контрольные точки связи", legend_hiker: "Турист", legend_overdue: "Опаздывает", legend_sos: "Тревога SOS", legend_cp: "Контрольная точка", cp_expected: "ожидается", cp_signal: "есть связь", cp_no_signal: "нет связи",
     cp_pending: "ожидание", cp_passed: "пройдена", cp_missed: "ПРОПУЩЕНА", cp_passed_late: "пройдена с опозданием",
     st_draft: "черновик", st_active: "активен", st_returned: "вернулся", st_overdue_user: "опоздание · турист",
     st_overdue_contact: "опоздание · близкий", st_alert_rescue: "ТРЕВОГА · спасатели", st_cancelled: "отменён",
@@ -205,7 +212,7 @@ const I18N = {
     medical_info: "Медициналык маалымат", offline_pack: "Офлайн-пакет", downloaded: "жүктөлгөн ✅", not_downloaded: "жүктөлгөн эмес",
     linked: "туташкан ✅", not_linked: "туташкан эмес", no_gps: "GPS жок", sim: "сим.", min: "мүн",
     fitness: "дене формасы", days_in_kg: "күн КРда", has_alt: "бийиктик тажрыйбасы бар", no_alt: "бийиктик тажрыйбасы жок",
-    checkpoints: "Байланыш текшерүү чекиттери", cp_expected: "күтүлөт", cp_signal: "байланыш бар", cp_no_signal: "байланыш жок",
+    checkpoints: "Байланыш текшерүү чекиттери", legend_hiker: "Турист", legend_overdue: "Кечигүүдө", legend_sos: "SOS коркунучу", legend_cp: "Текшерүү чекити", cp_expected: "күтүлөт", cp_signal: "байланыш бар", cp_no_signal: "байланыш жок",
     cp_pending: "күтүүдө", cp_passed: "өттү", cp_missed: "ӨТКӨРҮЛДҮ", cp_passed_late: "кечигип өттү",
     st_draft: "долбоор", st_active: "активдүү", st_returned: "кайтты", st_overdue_user: "кечигүү · турист",
     st_overdue_contact: "кечигүү · жакыны", st_alert_rescue: "ТРЕВОГА · куткаруучулар", st_cancelled: "жокко чыгарылды",
@@ -350,31 +357,42 @@ function renderMap(f) {
     if (x.track.length > 1) tracks.features.push({ type: "Feature", properties: { color: COLORS[x.color] }, geometry: { type: "LineString", coordinates: x.track } });
     if (!loc) continue;
     let m = markers.get(x.id);
-    const key = x.color + (x.has_sos ? "!" : "");
+    const key = x.color + (x.has_sos ? "!" : "") + x.tourist.name;
     if (m && m._key !== key) { m.remove(); markers.delete(x.id); m = null; }
     if (!m) {
-      const el = SafeTrekMap.markerEl(COLORS[x.color], x.color === "red");
+      // A person: big icon + the name always visible above it; SOS pulses red.
+      const el = SafeTrekMap.personEl(x.tourist.name, COLORS[x.color], x.has_sos);
+      el.dataset.tripId = x.id;
       el.title = x.tourist.name;
       el.addEventListener("click", (e) => { e.stopPropagation(); select(x.id, true); });
-      m = new maplibregl.Marker({ element: el }).setLngLat([loc.lon, loc.lat]).addTo(map);
+      m = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([loc.lon, loc.lat]).addTo(map);
       m._key = key;
       markers.set(x.id, m);
-    } else m.setLngLat([loc.lon, loc.lat]);
+    } else SafeTrekMap.moveSmooth(m, [loc.lon, loc.lat], 1500);
   }
   M.upsertGeoJSON("tracks", tracks, [{ id: "tracks-line", type: "line", paint: { "line-color": ["get", "color"], "line-width": 3.5 } }]);
-  // Signal checkpoints (intermediate geofence gates) of the visible trips
+  // Signal checkpoints of the visible trips: small numbered circles (stage 1, 2, 3 ...) — clearly not people.
+  // HTML markers, not symbol layers: the basemap style has no glyphs, so map text would not render.
   const CP_COLORS = { pending: "#94a3b8", passed: "#22c55e", passed_late: "#a3e635", missed: "#f97316" };
-  const cps = { type: "FeatureCollection", features: [] };
-  for (const x of vis) for (const c of x.checkpoints || []) {
-    cps.features.push({ type: "Feature", properties: { color: CP_COLORS[c.status] || "#94a3b8", signal: c.has_signal ? 1 : 0, label: "📍 " + rname(c.name) },
-      geometry: { type: "Point", coordinates: [c.lon, c.lat] } });
-  }
-  M.upsertGeoJSON("checkpoints", cps, [
-    { id: "checkpoints-circle", type: "circle", paint: { "circle-radius": 7, "circle-color": ["get", "color"], "circle-stroke-color": "#0f172a",
-      "circle-stroke-width": ["case", ["==", ["get", "signal"], 1], 3, 1], "circle-opacity": 0.95 } },
-    { id: "checkpoints-label", type: "symbol", layout: { "text-field": ["get", "label"], "text-size": 11, "text-offset": [0, 1.3], "text-anchor": "top" },
-      paint: { "text-color": "#e2e8f0", "text-halo-color": "#0f172a", "text-halo-width": 1.5 } },
-  ]);
+  const seen = new Set();
+  for (const x of vis) (x.checkpoints || []).forEach((c, i) => {
+    const id = x.id + ":" + i;
+    seen.add(id);
+    const key = c.status + (c.has_signal ? "1" : "0");
+    let m = cpMarkers.get(id);
+    if (m && m._key !== key) { m.remove(); cpMarkers.delete(id); m = null; }
+    if (!m) {
+      const el = document.createElement("div");
+      el.className = "st-cp" + (c.has_signal ? "" : " nosig");
+      el.style.background = CP_COLORS[c.status] || "#94a3b8";
+      el.textContent = String(i + 1);
+      el.title = `${i + 1}. ${rname(c.name)} — ${T("cp_" + c.status)}`;
+      m = new maplibregl.Marker({ element: el }).setLngLat([c.lon, c.lat]).addTo(map);
+      m._key = key;
+      cpMarkers.set(id, m);
+    }
+  });
+  for (const [id, m] of cpMarkers) if (!seen.has(id)) { m.remove(); cpMarkers.delete(id); }
 }
 
 function renderDetail() {

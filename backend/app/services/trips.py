@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models import LocationUpdate, Route, Trip, TripStatus, User
+from app.models import AlertStatus, AlertType, LocationUpdate, Route, Trip, TripStatus, User
 from app.schemas.trip import AlertOut, ExtendIn, LocationIn, TripCreate, TripOut, TripUpdate
 from app.services import checkpoints, safety_engine, telegram
 from app.utils import haversine_km, iso_utc, utcnow
@@ -119,6 +119,61 @@ def nearby(db: Session, user: User, lat: float, lon: float, radius_km: float, ma
         })
     out.sort(key=lambda x: x["distance_km"])
     return out[:50]
+
+
+def hiker_status(trip: Trip) -> str:
+    """Map label of a hiker: "sos" (open SOS alert), "overdue" (past the return time) or "active"."""
+    if any(a.type == AlertType.SOS and a.status != AlertStatus.RESOLVED for a in trip.alerts):
+        return "sos"
+    return "overdue" if trip.status in TripStatus.OVERDUE else "active"
+
+
+def route_hikers(db: Session, user: User, route_id: int, exclude_trip_id: int | None = None,
+                 max_age_hours: float = 12, now: datetime | None = None) -> dict:
+    """Live positions of the other hikers on a route, for the map (polled every few seconds).
+
+    Visibility: a tourist with a trip in progress on this route sees every other participant of the
+    route (precise position) — people on the same trail need to see each other. Anyone else sees only
+    hikers who opted in to `share_location_nearby` (position rounded to ~100 m). The requester's own
+    trips (same account or same device) are never returned, so the map does not show "you" twice."""
+    now = now or utcnow()
+    in_progress = Trip.status.in_(TripStatus.IN_PROGRESS)
+    participant = db.scalar(select(Trip.id).where(Trip.user_id == user.id, Trip.route_id == route_id, in_progress)) is not None
+    mine = {user.id}
+    if user.device_id:
+        mine |= set(db.scalars(select(User.id).where(User.device_id == user.device_id)))
+    q = select(Trip).where(
+        Trip.route_id == route_id, in_progress, Trip.user_id.not_in(mine),
+        Trip.last_location_at.is_not(None), Trip.last_location_at >= now - timedelta(hours=max_age_hours),
+    )
+    if exclude_trip_id is not None:
+        q = q.where(Trip.id != exclude_trip_id)
+    if not participant:
+        q = q.where(Trip.share_location_nearby.is_(True))
+    digits = 5 if participant else 3
+    hikers = []
+    for t in db.scalars(q.order_by(Trip.last_location_at.desc()).limit(100)):
+        loc = t.last_known_location or {}
+        if loc.get("lat") is None or loc.get("lon") is None:
+            continue
+        hikers.append({
+            "trip_id": t.id,
+            "name": (t.user.name or "Hiker").split()[0][:40],
+            "lat": round(loc["lat"], digits),
+            "lon": round(loc["lon"], digits),
+            "altitude_m": loc.get("altitude_m"),
+            "status": hiker_status(t),
+            "last_ping_at": iso_utc(t.last_location_at),
+            "seconds_since_ping": max(0, int((now - t.last_location_at).total_seconds())),
+            "group_size": t.group_size,
+            "telegram_username": t.telegram_username,
+            "route_id": t.route_id,
+            "is_demo": t.is_demo,
+        })
+    order = {"sos": 0, "overdue": 1, "active": 2}
+    hikers.sort(key=lambda h: (order[h["status"]], h["seconds_since_ping"]))
+    return {"route_id": route_id, "participant": participant, "count": len(hikers), "hikers": hikers,
+            "poll_seconds": 5, "server_time": iso_utc(now)}
 
 
 def start_trip(db: Session, trip: Trip, now: datetime | None = None) -> Trip:

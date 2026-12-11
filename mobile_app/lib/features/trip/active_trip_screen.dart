@@ -12,8 +12,11 @@ import '../../core/theme.dart';
 import '../../data/models/queued_action.dart';
 import '../../data/models/trip.dart';
 import '../../services/location_service.dart';
+import '../../core/geo.dart';
+import '../../features/map/map_people.dart';
 import '../../state/profile.dart';
 import '../../state/providers.dart';
+import '../../state/route_hikers.dart';
 import '../../state/settings.dart';
 import '../../state/trip.dart';
 import '../../widgets/common.dart';
@@ -351,6 +354,7 @@ class _ActiveTripScreenState extends ConsumerState<ActiveTripScreen> {
           ]),
         ),
         WeatherCard(routeId: trip.routeId, margin: const EdgeInsets.fromLTRB(16, 0, 16, 8)),
+        if (trip.isActive) const _RoutePeopleCard(),
         if (trip.isPlanned)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -596,6 +600,61 @@ class _SosSheet extends ConsumerWidget {
             icon: const Icon(Icons.phone),
             label: Text(l.call112),
           ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Other hikers on this route right now (refreshed every 5 s while the trip is in progress).
+class _RoutePeopleCard extends ConsumerWidget {
+  const _RoutePeopleCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final c = ref.watch(routeHikersProvider);
+    final fix = ref.watch(locationProvider.select((s) => s.fix));
+    final hikers = c.hikers;
+    return Card(
+      key: const Key('trip_route_people'),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.groups, color: StkColors.secondary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('${l.tripRoutePeople} · ${hikers.length}',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+            ),
+            IconButton(
+              tooltip: l.mapShowOnMap,
+              icon: const Icon(Icons.terrain),
+              onPressed: () => context.go('/map'),
+            ),
+          ]),
+          if (hikers.isEmpty)
+            Padding(padding: const EdgeInsets.only(top: 4), child: Text(l.tripRoutePeopleEmpty))
+          else
+            for (final h in hikers)
+              ListTile(
+                key: Key('route_hiker_${h.tripId}'),
+                contentPadding: EdgeInsets.zero,
+                leading: PersonAvatar(status: h.status),
+                title: Text(h.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Text([
+                  hikerStatusText(l, h.status),
+                  if (fix != null) formatDistance(context, haversineM(GeoPoint(fix.lat, fix.lon), GeoPoint(h.lat, h.lon))),
+                  if (h.secondsSincePing != null) pingAgoText(l, h.secondsSincePing!),
+                ].join(' · ')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  ref.read(routeHikersProvider).focus(h.tripId);
+                  context.go('/map');
+                },
+              ),
         ]),
       ),
     );

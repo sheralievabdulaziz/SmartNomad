@@ -52,7 +52,9 @@ class MapBridge {
   }
 
   void setProgress(List<List<double>> walked, List<List<double>> remaining) => _call('setProgress', [walked, remaining]);
-  void setUser(double lat, double lon, double? accuracy, double? heading) => _call('setUser', [lat, lon, accuracy, heading]);
+  /// [label] is shown above the user's person marker ("Вы" / "You").
+  void setUser(double lat, double lon, double? accuracy, double? heading, [String? label]) =>
+      _call('setUser', [lat, lon, accuracy, heading, label]);
   void clearUser() => _call('clearUser');
   void flyTo(double lon, double lat, [double? zoom]) => _call('flyTo', [lon, lat, zoom]);
   void showCursor(double lon, double lat) => _call('showCursor', [lon, lat]);
@@ -65,4 +67,7 @@ class MapBridge {
 
   /// [{id, lat, lon, label, help}] — nearby hikers who opted in.
   void setNearby(List<Map<String, Object?>> hikers) => _call('setNearby', [hikers]);
+
+  /// Other people on the map: [{id, lat, lon, name, status: active|overdue|sos}]. Markers move smoothly.
+  void setPeople(List<Map<String, Object?>> people) => _call('setPeople', [people]);
 }

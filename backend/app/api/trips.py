@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Notification, User
+from app.models import Notification, Route, User
 from app.schemas.trip import (
     CheckInIn,
     ExtendIn,
@@ -53,6 +53,31 @@ def nearby_hikers(
     """Opt-in community safety: active hikers within `radius_km` who enabled `share_location_nearby`."""
     hikers = svc.nearby(db, user, lat, lon, radius_km)
     return {"count": len(hikers), "radius_km": radius_km, "hikers": hikers}
+
+
+@router.get("/routes/{route_id}/active-hikers")
+def route_active_hikers(
+    route_id: int,
+    exclude_trip_id: int | None = Query(default=None, description="Your own trip (never returned anyway)"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Live map: the other hikers in progress on this route — name, lat/lon, status active / overdue / sos,
+    last ping. Participants of the route see each other; others see only hikers sharing their location."""
+    if db.get(Route, route_id) is None:
+        raise HTTPException(404, "Route not found")
+    return svc.route_hikers(db, user, route_id, exclude_trip_id)
+
+
+@router.get("/trips/active")
+def active_hikers(
+    route_id: int = Query(description="Route whose hikers to return"),
+    exclude_trip_id: int | None = Query(default=None),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Same as GET /api/routes/{route_id}/active-hikers."""
+    return route_active_hikers(route_id, exclude_trip_id, user, db)
 
 
 @router.get("/trips/{trip_id}", response_model=TripOut)

@@ -151,6 +151,13 @@ class ApiClient {
   Future<Map<String, dynamic>> nearbyHikers(double lat, double lon, {double radiusKm = 10}) => _map(() =>
       dio.get('/api/trips/nearby', queryParameters: {'lat': lat, 'lon': lon, 'radius_km': radiusKm}));
 
+  /// Other hikers in progress on [routeId] (live map, polled every 5 s): name, lat/lon, status
+  /// active / overdue / sos, last ping. The caller's own trips are never returned.
+  Future<Map<String, dynamic>> routeHikers(int routeId, {int? excludeTripId}) => _map(() => dio.get(
+        '/api/routes/$routeId/active-hikers',
+        queryParameters: {'exclude_trip_id': ?excludeTripId},
+      ));
+
   Future<Map<String, dynamic>> markOfflineDownloaded(int tripId) =>
       _map(() => dio.post('/api/trips/$tripId/offline-package'));
 

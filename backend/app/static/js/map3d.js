@@ -179,5 +179,38 @@
     return el;
   }
 
-  global.SafeTrekMap = { create, markerEl, STATUS_COLORS, KG_CENTER };
+  const PERSON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.8" r="2.7"/>' +
+    '<path d="M12 8.6c-2.3 0-4.1 1.7-4.1 3.8v4.1h2.2V22h3.8v-5.5h2.2v-4.1c0-2.1-1.8-3.8-4.1-3.8z"/></svg>';
+
+  /** A person on the map: big round icon with the name always shown above; SOS gets a pulsing red halo. */
+  function personEl(name, color, sos) {
+    const el = document.createElement("div");
+    el.className = "st-person" + (sos ? " sos" : "");
+    const label = document.createElement("div");
+    label.className = "st-person-label";
+    label.textContent = name;
+    const icon = document.createElement("div");
+    icon.className = "st-person-icon";
+    icon.style.background = color;
+    icon.innerHTML = PERSON_SVG;
+    el.append(label, icon);
+    return el;
+  }
+
+  /** Moves a marker smoothly to [lon, lat] instead of jumping (positions arrive every few seconds). */
+  function moveSmooth(marker, to, ms) {
+    const from = marker.getLngLat();
+    if (marker._anim) cancelAnimationFrame(marker._anim);
+    const d = Math.abs(from.lng - to[0]) + Math.abs(from.lat - to[1]);
+    if (d < 1e-7 || d > 0.5) { marker.setLngLat(to); return; } // nothing to animate / teleport
+    const t0 = performance.now(), dur = ms || 1200;
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / dur), e = k * (2 - k);
+      marker.setLngLat([from.lng + (to[0] - from.lng) * e, from.lat + (to[1] - from.lat) * e]);
+      if (k < 1) marker._anim = requestAnimationFrame(step); else marker._anim = null;
+    };
+    marker._anim = requestAnimationFrame(step);
+  }
+
+  global.SafeTrekMap = { create, markerEl, personEl, moveSmooth, PERSON_SVG, STATUS_COLORS, KG_CENTER };
 })(window);

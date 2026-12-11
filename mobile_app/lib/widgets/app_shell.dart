@@ -8,6 +8,7 @@ import '../core/l10n.dart';
 import '../core/theme.dart';
 import '../state/profile.dart';
 import '../state/providers.dart';
+import '../state/route_hikers.dart';
 import '../state/settings.dart';
 import '../state/trip.dart';
 import '../state/ui.dart';
@@ -62,6 +63,8 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    // Live positions of the route's other hikers: polled every 5 s while the map is shown or a trip runs.
+    ref.read(routeHikersProvider);
     final monitor = ref.watch(tripMonitorProvider);
     monitor.setStrings(
       () => (l.mapOffRouteTitle, l.mapOffRouteBody(0).replaceFirst('0', '{m}')),

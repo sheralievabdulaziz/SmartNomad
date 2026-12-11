@@ -28,3 +28,28 @@ html, body { height: 100%; }
 @media print { body { background: #fff; } }
 .st-sos-card { animation: st-sos 2s ease-in-out infinite; }
 @keyframes st-sos { 0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, .0); } 50% { box-shadow: 0 0 0 3px rgba(239, 68, 68, .35); } }
+/* People on the map: big contrasting person markers with a readable name above; SOS pulses red. */
+.st-person { display: flex; flex-direction: column; align-items: center; cursor: pointer; pointer-events: auto; }
+.st-person-label { margin-bottom: 3px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border-radius: 6px; background: rgba(15, 23, 42, .88); color: #f8fafc; padding: 1px 6px; font: 600 11px/16px system-ui, sans-serif;
+  box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+.st-person-icon { position: relative; width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fff;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.55); }
+.st-person-icon svg { width: 20px; height: 20px; fill: #fff; }
+.st-person.sos .st-person-label { background: #dc2626; }
+.st-person.sos .st-person-icon::before, .st-person.sos .st-person-icon::after { content: ""; position: absolute; inset: -6px;
+  border-radius: 50%; border: 3px solid rgba(239, 68, 68, .9); animation: st-halo 1.4s ease-out infinite; }
+.st-person.sos .st-person-icon::after { animation-delay: .7s; }
+@keyframes st-halo { 0% { transform: scale(.8); opacity: 1; } 100% { transform: scale(2.1); opacity: 0; } }
+/* Map legend (corner) */
+.st-legend { border-radius: 8px; background: rgba(15, 23, 42, .88); padding: 6px 8px; font-size: 11px; color: #e2e8f0;
+  box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+.st-legend-row { display: flex; align-items: center; gap: 6px; line-height: 18px; }
+.st-legend-person { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; flex: none; }
+.st-legend-sos { box-shadow: 0 0 0 2px rgba(239, 68, 68, .6); }
+.st-legend-cp { width: 12px; height: 12px; border-radius: 50%; background: #94a3b8; border: 1px solid #0f172a; color: #0f172a;
+  font: 700 8px/10px system-ui, sans-serif; text-align: center; flex: none; }
+/* Route checkpoints: small numbered circles */
+.st-cp { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #0f172a; color: #0f172a; cursor: default;
+  font: 800 10px/14px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.45); }
+.st-cp.nosig { border-style: dashed; }

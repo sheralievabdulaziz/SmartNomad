@@ -63,7 +63,19 @@ Map<String, dynamic> buildMapData(TrekRoute route, String lang, {required Map<St
         },
   ];
   final box = line.isEmpty ? route.bbox : BBox.ofPoints(line.points);
+  final cps = route.checkpoints;
   return {
+    // Stages 1, 2, 3 ... drawn as small numbered circles (people are big icons with names).
+    'checkpoints': [
+      for (var i = 0; i < cps.length; i++)
+        {
+          'n': i + 1,
+          'lat': (cps[i]['lat'] as num).toDouble(),
+          'lon': (cps[i]['lon'] as num).toDouble(),
+          'label': '${i + 1}. ${localized(cps[i]['name'], lang)}',
+          'signal': cps[i]['has_signal'] != false,
+        },
+    ],
     'route': [for (final p in line.points) [p.lon, p.lat]],
     'danger': {'type': 'FeatureCollection', 'features': dangerFeatures},
     'noSignal': {'type': 'FeatureCollection', 'features': noSignal},
