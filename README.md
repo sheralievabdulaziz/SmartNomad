@@ -38,8 +38,14 @@ The project has two parts:
 - **AI Assistant** — chat via `POST /api/ai/chat`. A recommended route comes back as a card with a colour risk level,
   Open-Meteo weather, sunset time, an elevation profile (fl_chart), a gear checklist and **Confirm route**.
   A rule-based offline answer is used when there is no network.
-- **AI Translator** — `POST /api/ai/translate` with text-to-speech (flutter_tts), plus an **offline phrasebook**
-  (29 verified phrases in ky / ru / en, emergency phrases first).
+- **Voice translator** — hold (or tap) the microphone: the app records a short WAV (`record`, explicit microphone
+  permission, live level meter) and sends it to `POST /api/translate/audio`; Gemini recognises Kyrgyz / Russian /
+  English speech (even a single word) and translates it. The original and the translation are shown and the
+  translation is read aloud (flutter_tts). Text input uses `POST /api/translate/text`. Below the microphone an
+  **emergency phrasebook** (6 big buttons, works with no internet) shows a phrase in huge type and speaks it, plus the
+  full offline phrasebook (29 verified phrases in ky / ru / en).
+- **Passwordless account** — the app registers / re-syncs itself in the background (upsert by phone or device id,
+  `POST /api/auth/register`); there are no password screens.
 - **3D map** — MapLibre GL JS bundled in `assets/maplibre/` (no CDN), Esri World Imagery + AWS Terrarium DEM
   (`raster-dem`, `setTerrain`) + Carto labels. Route colours: **blue** planned, **green** walked, **red** dangerous
   sections. Markers for start, finish, water, camp and danger. Blue GPS dot with accuracy circle. Buttons: my location,
@@ -156,6 +162,14 @@ exactly once (`applied` / `duplicate` / `rejected`); out-of-order points never m
   or on any error, the **rule-based recommendation engine** calls the same tools.
 - `POST /api/ai/translate` — offline phrasebook (29 phrases); emergency phrases always come back in both Kyrgyz and
   Russian. A partial machine translation of an emergency message is never returned.
+- `POST /api/translate/audio` (multipart `audio` + `source_lang` + `target_lang`) — speech recognition and
+  translation with Gemini (`LLM_API_KEY`, `gemini-2.5-flash`); returns `recognized_text`, `translated_text`,
+  `detected_lang`. Without a Gemini key it answers 503 `speech_unavailable`. `POST /api/translate/text` — text version.
+- `GET /api/routes/{route_id}/weather[?lat&lon&elevation]` — Open-Meteo mountain forecast at the route's highest point
+  (current, 24 h hourly, daily incl. sunset), cached 30 min, with `weather_alert` for gusts > 15 m/s, temperature
+  below −10 °C or heavy precipitation. The app keeps the last copy for offline use.
+- `POST /api/auth/register`, `POST /api/auth/login` — passwordless upsert by phone or `device_id`, always return a
+  JWT (no 409). ⚠️ Demo trade-off: anyone who knows a phone number can obtain that account's token.
 - `GET /api/weather` — Open-Meteo (no key) with a cache; offline it falls back to a climate estimate and an
   astronomical sunrise/sunset (`offline_estimate`).
 - `GET /api/offline/packages[/{route_id}]` — tile manifest, GeoJSON, elevation profile, water/camp/danger points,

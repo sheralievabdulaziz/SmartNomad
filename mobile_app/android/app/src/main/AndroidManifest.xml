@@ -11,7 +11,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Offline SOS: send the SOS text through the SIM card when the backend cannot be reached. -->
     <uses-permission android:name="android.permission.SEND_SMS" />
-    <!-- Voice input for the translator and the AI advisor (speech_to_text). -->
+    <!-- Voice translator and AI advisor: speech is recorded to a file and recognised on the server. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- SEND_SMS implies telephony; keep the app installable on Wi-Fi-only tablets. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
@@ -70,9 +70,6 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
-        </intent>
-        <intent>
-            <action android:name="android.speech.RecognitionService" />
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />

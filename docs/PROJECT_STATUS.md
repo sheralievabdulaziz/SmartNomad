@@ -29,7 +29,7 @@ Honest status of every module, as of this branch. Legend:
 | Adding zh / ar / tr / de | ⚠️ | Documented in ARCHITECTURE.md; native names ready, no translations yet; RTL (Arabic) not tested |
 | Onboarding (language, profile, experience, fitness, days, gear, contact, Telegram, medical card) | ✅ | Widget test covers the full Russian flow |
 | Responsible Tourist Pledge + badge | ✅ | Required before planning a trip; widget test |
-| Account sync with backend (register / login / `PATCH /me`) | 🟡 | Uses a generated device password kept in secure storage; checked against the API schema, not against a live server from a device |
+| Account sync with backend (register / login / `PATCH /me`) | 🟡 | Passwordless upsert by phone / device id in the background, no password screens; checked against the API schema and unit tests, not against a live server from a device. Anyone who knows a phone number can get its token (demo trade-off) |
 | Telegram linking | 🟡 | Opens `t.me` links from `/api/telegram/link`; needs a bot token on the backend to be real (otherwise DEMO MODE) |
 | Bottom navigation (Home, Explore, Map, AI Assistant, Profile) | ✅ | StatefulShellRoute keeps each tab's state |
 | Explore + route details | ✅ | Server → cache → bundled seed fallback; widget test in Kyrgyz offline |
@@ -59,6 +59,6 @@ Honest status of every module, as of this branch. Legend:
 2. Native-speaker review of the Kyrgyz texts.
 3. Licensed imagery for offline use (Esri / ArcGIS licence or another provider), or terrain-only offline maps.
 4. A real background location service (WorkManager / background isolate) so tracking survives the app being killed.
-5. Verified GPX tracks to replace the four DEMO route sketches.
+5. Verified GPX tracks to replace the twelve DEMO route sketches.
 6. iOS build and TestFlight on macOS.
 7. Integration tests on an emulator in CI (`integration_test`), e.g. with an Android emulator runner.

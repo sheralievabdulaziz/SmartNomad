@@ -9,7 +9,14 @@ import '../data/models/user_profile.dart';
 import 'providers.dart';
 import 'settings.dart';
 
-enum AccountSyncResult { synced, offline, phoneTaken, failed }
+enum AccountSyncResult { synced, offline, failed }
+
+/// The server accepts `+` and 5–32 digits / spaces / brackets / dashes; anything else is left out
+/// (the device id still identifies the account).
+String? cleanPhoneNumber(String? v) {
+  final t = (v ?? '').trim();
+  return RegExp(r'^\+?[0-9 ()-]{5,32}$').hasMatch(t) ? t : null;
+}
 
 /// The local profile (source of truth on the device) + server account synchronisation.
 class ProfileNotifier extends Notifier<UserProfile?> {
@@ -42,45 +49,41 @@ class ProfileNotifier extends Notifier<UserProfile?> {
     }
   }
 
-  static String _generatePassword() {
-    final r = Random.secure();
-    const chars = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    return List.generate(24, (_) => chars[r.nextInt(chars.length)]).join();
+  /// Stable install id: the server signs this device in without any password.
+  String deviceId() {
+    final prefs = ref.read(sharedPrefsProvider);
+    var id = prefs.getString('device_id');
+    if (id == null || id.length < 8) {
+      final r = Random.secure();
+      id = 'dev-${List.generate(24, (_) => r.nextInt(16).toRadixString(16)).join()}';
+      prefs.setString('device_id', id);
+    }
+    return id;
   }
 
-  /// Create the server account (or push profile changes). The account password is generated on the
-  /// device and stored in the keystore; [password] is only used to sign in to an existing account.
-  Future<AccountSyncResult> syncAccount({String? password}) async {
+  Future<AccountSyncResult>? _running;
+
+  /// Passwordless account sync: the server upserts by phone / device id and always returns a token,
+  /// so there is no "phone already registered" error and nothing for the user to type.
+  /// Runs automatically (app start, connection back, trip start); concurrent calls share one request.
+  Future<AccountSyncResult> syncAccount() => _running ??= _sync().whenComplete(() => _running = null);
+
+  Future<AccountSyncResult> _sync() async {
     final p = state;
     if (p == null || !p.isComplete) return AccountSyncResult.failed;
     if (!ref.read(connectivityProvider).isOnline) return AccountSyncResult.offline;
     final api = ref.read(apiClientProvider);
     final auth = ref.read(authStoreProvider);
     final lang = ref.read(settingsProvider).languageCode ?? 'en';
-    final body = p.toRegisterJson(const {'ky', 'ru', 'en'}.contains(lang) ? lang : 'en');
+    final body = {
+      ...p.toRegisterJson(const {'ky', 'ru', 'en'}.contains(lang) ? lang : 'en'),
+      'device_id': deviceId(),
+    };
+    if (cleanPhoneNumber(body['phone'] as String?) == null) body.remove('phone');
     try {
-      Map<String, dynamic> user;
-      if (password != null) {
-        final res = await api.login(p.phone, password);
-        await auth.save(token: res['access_token'] as String, password: password);
-        user = await api.updateMe(Map.of(body)..remove('phone'));
-      } else if (auth.hasToken) {
-        user = await api.updateMe(Map.of(body)..remove('phone'));
-      } else {
-        final pw = auth.password ?? _generatePassword();
-        try {
-          final res = await api.register({...body, 'password': pw});
-          await auth.save(token: res['access_token'] as String, password: pw);
-          user = (res['user'] as Map).cast<String, dynamic>();
-        } on ApiException catch (e) {
-          if (e.statusCode != 409) rethrow;
-          // Same phone registered from this device before (e.g. app reinstalled with keystore intact)?
-          if (auth.password == null) return AccountSyncResult.phoneTaken;
-          final res = await api.login(p.phone, auth.password!);
-          await auth.save(token: res['access_token'] as String);
-          user = await api.updateMe(Map.of(body)..remove('phone'));
-        }
-      }
+      final res = await api.register(body);
+      await auth.save(token: res['access_token'] as String);
+      final user = (res['user'] as Map).cast<String, dynamic>();
       await save(state!.copyWith(
         serverUserId: (user['id'] as num?)?.toInt(),
         telegramContactLinked: user['emergency_contact_telegram_linked'] == true,
@@ -88,18 +91,18 @@ class ProfileNotifier extends Notifier<UserProfile?> {
       ));
       return AccountSyncResult.synced;
     } on ApiException catch (e) {
-      if (e.statusCode == 401 && password != null) return AccountSyncResult.phoneTaken;
-      if (e.statusCode == 401) {
-        // Token expired → sign in again with the device password.
-        final pw = auth.password;
-        if (pw != null) {
-          auth.token = null;
-          return syncAccount(password: pw);
-        }
-      }
       return e.isNetwork ? AccountSyncResult.offline : AccountSyncResult.failed;
     }
   }
+
+  /// Makes sure there is a server token before the queue sends anything. Never throws.
+  Future<bool> ensureSignedIn() async {
+    if (ref.read(authStoreProvider).hasToken) return true;
+    return await syncAccount() == AccountSyncResult.synced;
+  }
+
+  /// The server rejected the token (expired / other server): forget it, the next sync signs in again.
+  void tokenRejected() => ref.read(authStoreProvider).token = null;
 
   /// Refresh Telegram link flags from the server.
   Future<Map<String, dynamic>?> telegramLinks() async {

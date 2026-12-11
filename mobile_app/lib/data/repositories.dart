@@ -51,27 +51,35 @@ class RouteRepository {
   }
 
   Future<List<TrekRoute>> bundled() async {
-    final data = jsonDecode(await _bundle.loadString('assets/data/routes_seed.json')) as Map<String, dynamic>;
+    // load() + utf8 instead of loadString(): for assets over 50 KB loadString decodes in a separate
+    // isolate, which is slower to start than parsing ~100 KB here (and never finishes in widget tests).
+    final bytes = await _bundle.load('assets/data/routes_seed.json');
+    final text = utf8.decode(bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
+    final data = jsonDecode(text) as Map<String, dynamic>;
     return [for (final r in data['routes'] as List) TrekRoute((r as Map).cast<String, dynamic>())];
   }
 }
 
-/// Weather (Open-Meteo through the backend) with an offline cache filled by online requests and
-/// by offline package downloads.
+/// Mountain weather (Open-Meteo through the backend) with an offline copy on the phone: every
+/// online answer (and every offline package download) is saved, so the last forecast is still
+/// shown in the mountains with no signal.
 class WeatherRepository {
   WeatherRepository({required this.api, required this.kv});
   final ApiClient Function() api;
   final KvStore kv;
 
+  static String key(int routeId) => 'weather_$routeId';
+
   Future<Map<String, dynamic>?> forRoute(int routeId, {bool online = true}) async {
     if (online) {
       try {
         final w = await api().weatherForRoute(routeId);
-        await kv.putJson('weather_$routeId', w);
+        await kv.putJson(key(routeId), {...w, 'saved_at': DateTime.now().toUtc().toIso8601String()});
         return w;
       } on ApiException catch (_) {}
     }
-    final c = await kv.getJson('weather_$routeId');
-    return c is Map ? c.cast<String, dynamic>() : null;
+    final c = await kv.getJson(key(routeId));
+    if (c is! Map) return null;
+    return {...c.cast<String, dynamic>(), 'from_cache': true};
   }
 }

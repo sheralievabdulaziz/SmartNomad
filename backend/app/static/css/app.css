@@ -8,3 +8,23 @@ html, body { height: 100%; }
 .maplibregl-popup-content { color: #0f172a; font: 13px/1.35 system-ui, sans-serif; }
 .st-scroll::-webkit-scrollbar { width: 6px; }
 .st-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+
+/* Rescue dashboard: calm slate palette, 8 / 16 px grid; bright red is reserved for open SOS alerts. */
+.st-stat { display: flex; align-items: center; gap: 6px; border-radius: 8px; background: #1e293b; padding: 4px 10px; font-size: 12px; }
+.st-stat b { font-size: 16px; color: #f8fafc; }
+.st-stat-label { color: #94a3b8; font-size: 11px; }
+.st-stat.st-hot { background: rgba(220, 38, 38, .25); box-shadow: inset 0 0 0 1px #ef4444; }
+.st-dot { display: inline-block; width: 8px; height: 8px; border-radius: 9999px; flex: none; }
+.st-tab { display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; padding: 8px; background: #1e293b; color: #cbd5e1; font-weight: 600; }
+.st-tab:hover { background: #334155; }
+.st-tab[aria-selected="true"] { background: #f1f5f9; color: #0f172a; }
+.st-count { min-width: 18px; border-radius: 9999px; padding: 0 5px; background: #334155; color: #e2e8f0; font-size: 10px; line-height: 16px; text-align: center; }
+.st-tab[aria-selected="true"] .st-count { background: #cbd5e1; color: #0f172a; }
+.st-count.st-hot { background: #dc2626 !important; color: #fff !important; }
+.st-chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 9999px; background: #1e293b; padding: 2px 8px; cursor: pointer; }
+.st-chip input { accent-color: #38bdf8; }
+.st-card { border-radius: 8px; background: #1e293b; padding: 8px; }
+.st-card:hover { background: #26354d; }
+@media print { body { background: #fff; } }
+.st-sos-card { animation: st-sos 2s ease-in-out infinite; }
+@keyframes st-sos { 0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, .0); } 50% { box-shadow: 0 0 0 3px rgba(239, 68, 68, .35); } }

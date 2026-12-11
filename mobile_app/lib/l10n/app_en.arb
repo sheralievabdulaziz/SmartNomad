@@ -609,5 +609,72 @@
   "voiceLangFallback": "Kyrgyz speech recognition is not available — listening in Russian.",
   "permMicDenied": "Microphone permission denied",
   "assistantSuggest4": "What to do if someone gets altitude sickness?",
-  "qActionUpdate": "Update trip contacts"
+  "qActionUpdate": "Update trip contacts",
+  "voiceHoldToTalk": "Hold the button and speak",
+  "voiceRecording": "Listening… release to translate",
+  "voiceRecognizing": "Recognising and translating…",
+  "voiceTooShort": "Too short — hold the button while you speak",
+  "voiceNoSpeech": "No speech recognised — speak louder and closer to the phone",
+  "voiceNeedsInternet": "Voice translation needs internet. Offline, use the emergency phrasebook below.",
+  "voiceServerUnavailable": "Voice translation is unavailable on the server right now. Try the text field or the phrasebook.",
+  "voiceYouSaid": "You said",
+  "voiceTranslation": "Translation",
+  "voiceMicLevel": "Microphone level",
+  "permMicSettings": "Allow the microphone in the app settings to use voice translation.",
+  "emergencyPhrasebookTitle": "Emergency phrasebook (works offline)",
+  "weatherCardTitle": "Mountain weather",
+  "weatherWindMs": "wind {speed} m/s",
+  "@weatherWindMs": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "weatherGustsMs": "gusts {speed} m/s",
+  "@weatherGustsMs": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "weatherFeels": "feels like {temp}°C",
+  "@weatherFeels": {
+    "placeholders": {
+      "temp": {
+        "type": "String"
+      }
+    }
+  },
+  "weatherAtAltitude": "at {m} m",
+  "@weatherAtAltitude": {
+    "placeholders": {
+      "m": {
+        "type": "String"
+      }
+    }
+  },
+  "weatherAlert": "Weather alert",
+  "weatherCached": "Saved forecast from {time} (offline)",
+  "@weatherCached": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "profileCardPersonal": "Personal details & emergency SMS number",
+  "profileCardTelegram": "Telegram for your close ones",
+  "profileCardLanguage": "Language & theme",
+  "profileAdvanced": "Demo & server settings",
+  "profileAutoSync": "Syncs automatically when online — nothing to enter",
+  "profileTgContact": "Close one",
+  "profileTgSelf": "You",
+  "profileTgManage": "Connect in Telegram",
+  "tripCheckInPoint": "Check in at a point",
+  "tripShareTelegram": "Share in Telegram",
+  "tripSharePublic": "Share trip link",
+  "tripStatusOnTrack": "On the trail",
+  "tripStatusPlanned": "Planned"
 }

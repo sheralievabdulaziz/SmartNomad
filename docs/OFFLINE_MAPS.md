@@ -52,7 +52,7 @@ plus `© OpenStreetMap contributors © CARTO` when labels are visible.
 
 Tiles are stored at `<app support dir>/tiles/<source>/<z>/<x>/<y>.<ext>`.
 
-The phrasebook is also bundled with the app (`assets/data/phrasebook.json`), and the four demo routes are bundled
+The phrasebook is also bundled with the app (`assets/data/phrasebook.json`), and the twelve demo routes are bundled
 (`assets/data/routes_seed.json`), so the app is useful even before the first download.
 
 ## Serving tiles to the WebView: loopback server

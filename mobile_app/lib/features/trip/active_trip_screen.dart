@@ -17,6 +17,7 @@ import '../../state/providers.dart';
 import '../../state/settings.dart';
 import '../../state/trip.dart';
 import '../../widgets/common.dart';
+import '../../widgets/weather_card.dart';
 
 /// What the automatic SMS fallback is doing (shown in the SOS sheet).
 enum SosSmsState { waitingServer, sending, sent, openedApp, failed, noNumber, notNeeded }
@@ -147,6 +148,36 @@ class _ActiveTripScreenState extends ConsumerState<ActiveTripScreen> {
     SharePlus.instance.share(ShareParams(text: l.tripInviteMessage(link), subject: l.tripInviteTelegram));
   }
 
+  /// Opens Telegram's share sheet with the "watch my trip" deep link (works offline: the link only
+  /// needs the trip token), falling back to the system share sheet.
+  Future<void> _shareTelegram(LocalTrip trip) async {
+    final l = context.l10n;
+    final link = telegramWatchLink(ref.read(settingsProvider).telegramBotUsername, trip.token);
+    final text = trip.shareUrl == null ? l.tripInviteMessage(link) : '${l.tripInviteMessage(link)}\n${trip.shareUrl}';
+    final tg = Uri.parse('https://t.me/share/url?url=${Uri.encodeComponent(link)}&text=${Uri.encodeComponent(text)}');
+    var opened = false;
+    try {
+      opened = await launchUrl(tg, mode: LaunchMode.externalApplication);
+    } catch (_) {}
+    if (!opened) await SharePlus.instance.share(ShareParams(text: text, subject: l.tripInviteTelegram));
+  }
+
+  Future<void> _checkIn() async {
+    final l = context.l10n;
+    await ref.read(tripProvider.notifier).checkIn(ref.read(locationProvider).fix);
+    if (mounted) showSnack(context, l.tripCheckInSaved, color: StkColors.success);
+  }
+
+  void _sharePublic(LocalTrip trip) {
+    final l = context.l10n;
+    final url = trip.shareUrl;
+    if (url == null) {
+      showSnack(context, l.tripShareUnavailable);
+      return;
+    }
+    SharePlus.instance.share(ShareParams(text: l.tripShareMessage(url), subject: l.appTitle));
+  }
+
   Future<void> _extend() async {
     final l = context.l10n;
     final hours = await showModalBottomSheet<int>(
@@ -203,93 +234,123 @@ class _ActiveTripScreenState extends ConsumerState<ActiveTripScreen> {
             : StkColors.success;
     final tripQueue = queue.items.where((a) => a.tripLocalId == trip.localId && a.status.isOpen).length;
 
+    final statusText = overdue ? l.tripOverdue : (trip.isPlanned ? l.tripStatusPlanned : l.tripStatusOnTrack);
+    final timeFmt = MaterialLocalizations.of(context);
+
     return Scaffold(
       appBar: AppBar(
         title: Text(localized(trip.routeName, lang), overflow: TextOverflow.ellipsis),
         actions: [
+          IconButton(tooltip: l.tripSharePublic, onPressed: () => _sharePublic(trip), icon: const Icon(Icons.share)),
           IconButton(tooltip: l.navMap, onPressed: () => context.go('/map'), icon: const Icon(Icons.terrain)),
         ],
       ),
-      body: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+      // SOS — large, red, always at the bottom where the thumb reaches.
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: SizedBox(
+            height: 84,
+            child: FilledButton(
+              key: const Key('trip_sos'),
+              style: FilledButton.styleFrom(
+                backgroundColor: StkColors.emergency,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(42)),
+                textStyle: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: 4),
+              ),
+              onPressed: _sos,
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                const Icon(Icons.sos, size: 38),
+                const SizedBox(width: 12),
+                Text(l.tripSos),
+              ]),
+            ),
+          ),
+        ),
+      ),
+      body: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
         if (monitor.offRouteM != null)
           InfoBanner(
             color: StkColors.emergency,
             icon: Icons.wrong_location,
             text: '${l.mapOffRouteTitle} ${l.mapOffRouteBody(monitor.offRouteM!.round())}',
           ),
-        // Countdown
+        // ---------------------------------------------------------------- 1. status + timer
         Container(
-          margin: const EdgeInsets.all(16),
-          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+          key: const Key('trip_status_card'),
+          margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: timerColor.withValues(alpha: 0.12),
-            border: Border.all(color: timerColor, width: 3),
+            color: timerColor.withValues(alpha: 0.10),
+            border: Border.all(color: timerColor, width: 2.5),
             borderRadius: BorderRadius.circular(24),
           ),
           child: Column(children: [
-            Text(overdue ? l.tripOverdue : l.tripTimeLeft, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            Row(children: [
+              Icon(overdue ? Icons.warning_amber_rounded : Icons.hiking, color: timerColor),
+              const SizedBox(width: 8),
+              Expanded(child: Text(statusText, style: TextStyle(fontWeight: FontWeight.w900, color: timerColor, fontSize: 16))),
+              Flexible(
+                child: Text(
+                  trip.isRegistered ? l.tripServerId(trip.serverId!) : l.tripLocalOnly,
+                  textAlign: TextAlign.end,
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            Text(overdue ? l.tripOverdue : l.tripTimeLeft, style: const TextStyle(fontWeight: FontWeight.w700)),
             FittedBox(
               child: Text(
                 formatDuration(left),
                 key: const Key('trip_countdown'),
-                style: TextStyle(fontSize: 64, fontWeight: FontWeight.w900, color: timerColor, fontFeatures: const [FontFeature.tabularFigures()]),
+                style: TextStyle(fontSize: 60, fontWeight: FontWeight.w900, color: timerColor, fontFeatures: const [FontFeature.tabularFigures()]),
               ),
             ),
             Text(
-              '${MaterialLocalizations.of(context).formatMediumDate(trip.expectedReturn)} '
-              '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(trip.expectedReturn), alwaysUse24HourFormat: true)}',
+              '${timeFmt.formatMediumDate(trip.expectedReturn)} '
+              '${timeFmt.formatTimeOfDay(TimeOfDay.fromDateTime(trip.expectedReturn), alwaysUse24HourFormat: true)}',
             ),
-            const SizedBox(height: 6),
-            Text(
-              trip.isRegistered ? l.tripServerId(trip.serverId!) : l.tripLocalOnly,
-              style: Theme.of(context).textTheme.labelMedium,
+            const SizedBox(height: 12),
+            GridView(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              // Fixed height (not an aspect ratio) so large system fonts never overflow.
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisExtent: 84,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+              ),
+              children: [
+                StatTile(
+                  icon: Icons.landscape,
+                  label: l.tripAltitude,
+                  value: fix?.altitude == null ? '—' : l.valueMeters('${fix!.altitude!.round()}'),
+                ),
+                StatTile(
+                  icon: Icons.flag,
+                  label: l.tripRemaining,
+                  value: monitor.remainingM == null ? '—' : formatDistance(context, monitor.remainingM!),
+                ),
+                StatTile(
+                  icon: fix == null ? Icons.gps_off : Icons.gps_fixed,
+                  color: fix == null ? StkColors.warning : StkColors.success,
+                  label: l.tripGps,
+                  value: fix?.accuracy == null ? l.mapNoGps : '±${fix!.accuracy!.round()} m',
+                ),
+                StatTile(
+                  icon: online ? Icons.signal_cellular_alt : Icons.signal_cellular_off,
+                  color: online ? StkColors.success : StkColors.warning,
+                  label: l.tripNetwork,
+                  value: online ? l.commonOnline : l.commonOffline,
+                ),
+              ],
             ),
           ]),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: GridView(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            // Fixed height (not an aspect ratio) so large system fonts never overflow.
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisExtent: 92,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-            ),
-            children: [
-              StatTile(
-                icon: Icons.landscape,
-                label: l.tripAltitude,
-                value: fix?.altitude == null ? '—' : l.valueMeters('${fix!.altitude!.round()}'),
-              ),
-              StatTile(
-                icon: Icons.flag,
-                label: l.tripRemaining,
-                value: monitor.remainingM == null ? '—' : formatDistance(context, monitor.remainingM!),
-              ),
-              StatTile(
-                icon: fix == null ? Icons.gps_off : Icons.gps_fixed,
-                color: fix == null ? StkColors.warning : StkColors.success,
-                label: l.tripGps,
-                value: fix?.accuracy == null ? l.mapNoGps : '±${fix!.accuracy!.round()} m',
-              ),
-              StatTile(
-                icon: online ? Icons.signal_cellular_alt : Icons.signal_cellular_off,
-                color: online ? StkColors.success : StkColors.warning,
-                label: l.tripNetwork,
-                value: online ? l.commonOnline : l.commonOffline,
-              ),
-            ],
-          ),
-        ),
-        ListTile(
-          leading: Icon(tripQueue == 0 ? Icons.cloud_done : Icons.cloud_upload, color: tripQueue == 0 ? StkColors.success : StkColors.warning),
-          title: Text(l.homePendingActions(tripQueue)),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.push('/queue'),
-        ),
+        WeatherCard(routeId: trip.routeId, margin: const EdgeInsets.fromLTRB(16, 0, 16, 8)),
         if (trip.isPlanned)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -306,32 +367,27 @@ class _ActiveTripScreenState extends ConsumerState<ActiveTripScreen> {
               ),
             ]),
           ),
-        // Main actions
+        // ---------------------------------------------------------------- 2. main actions
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: Row(children: [
             Expanded(
               child: FilledButton.icon(
-                key: const Key('trip_returned'),
-                style: FilledButton.styleFrom(backgroundColor: StkColors.success, minimumSize: const Size(64, 64)),
-                onPressed: () async {
-                  if (!await _confirm(l.tripReturnedConfirm)) return;
-                  await ref.read(tripProvider.notifier).returned();
-                  if (!context.mounted) return;
-                  showSnack(context, l.tripCompleted, color: StkColors.success);
-                  context.go('/home');
-                },
-                icon: const Icon(Icons.home),
-                label: Text(l.tripReturned),
+                key: const Key('trip_checkin'),
+                style: FilledButton.styleFrom(minimumSize: const Size(64, 64)),
+                onPressed: _checkIn,
+                icon: const Icon(Icons.where_to_vote),
+                label: Text(l.tripCheckInPoint, textAlign: TextAlign.center),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(64, 64)),
-                onPressed: _extend,
-                icon: const Icon(Icons.more_time),
-                label: Text(l.tripExtend),
+              child: FilledButton.icon(
+                key: const Key('trip_share_telegram'),
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF229ED9), minimumSize: const Size(64, 64)),
+                onPressed: () => _shareTelegram(trip),
+                icon: const Icon(Icons.telegram),
+                label: Text(l.tripShareTelegram, textAlign: TextAlign.center),
               ),
             ),
           ]),
@@ -341,30 +397,40 @@ class _ActiveTripScreenState extends ConsumerState<ActiveTripScreen> {
           child: Row(children: [
             Expanded(
               child: OutlinedButton.icon(
+                key: const Key('trip_returned'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: StkColors.success,
+                  side: const BorderSide(color: StkColors.success, width: 1.5),
+                  minimumSize: const Size(64, 52),
+                ),
                 onPressed: () async {
-                  await ref.read(tripProvider.notifier).checkIn(ref.read(locationProvider).fix);
-                  if (context.mounted) showSnack(context, l.tripCheckInSaved);
+                  if (!await _confirm(l.tripReturnedConfirm)) return;
+                  await ref.read(tripProvider.notifier).returned();
+                  if (!context.mounted) return;
+                  showSnack(context, l.tripCompleted, color: StkColors.success);
+                  context.go('/home');
                 },
-                icon: const Icon(Icons.thumb_up_alt_outlined),
-                label: Text(l.tripCheckIn),
+                icon: const Icon(Icons.home),
+                label: Text(l.tripReturned, textAlign: TextAlign.center),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: () {
-                  final url = trip.shareUrl;
-                  if (url == null) {
-                    showSnack(context, l.tripShareUnavailable);
-                    return;
-                  }
-                  SharePlus.instance.share(ShareParams(text: l.tripShareMessage(url), subject: l.appTitle));
-                },
-                icon: const Icon(Icons.share),
-                label: Text(l.tripShare),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(64, 52)),
+                onPressed: _extend,
+                icon: const Icon(Icons.more_time),
+                label: Text(l.tripExtend, textAlign: TextAlign.center),
               ),
             ),
           ]),
+        ),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+          leading: Icon(tripQueue == 0 ? Icons.cloud_done : Icons.cloud_upload, color: tripQueue == 0 ? StkColors.success : StkColors.warning),
+          title: Text(l.homePendingActions(tripQueue)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.push('/queue'),
         ),
         _EmergencyContactsCard(
           trip: trip,
@@ -374,28 +440,6 @@ class _ActiveTripScreenState extends ConsumerState<ActiveTripScreen> {
           onEditSmsPhone: _editSmsPhone,
           onEditUsername: () => _editUsername(trip),
           onShareNearby: (v) => ref.read(tripProvider.notifier).updateContacts(shareNearby: v),
-        ),
-        // SOS — large, red, at the bottom where the thumb reaches.
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-          child: SizedBox(
-            height: 96,
-            child: FilledButton(
-              key: const Key('trip_sos'),
-              style: FilledButton.styleFrom(
-                backgroundColor: StkColors.emergency,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(48)),
-                textStyle: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, letterSpacing: 4),
-              ),
-              onPressed: _sos,
-              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                const Icon(Icons.sos, size: 40),
-                const SizedBox(width: 12),
-                Text(l.tripSos),
-              ]),
-            ),
-          ),
         ),
         Padding(
           padding: const EdgeInsets.all(16),

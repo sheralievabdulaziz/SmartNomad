@@ -145,7 +145,7 @@ void main() {
     await pumpApp(tester, c);
     await tester.pump(const Duration(milliseconds: 300));
     final routes = await c.read(routesProvider.future);
-    expect(routes.routes, hasLength(4)); // bundled seed, no server
+    expect(routes.routes, hasLength(12)); // bundled seed, no server
 
     await c.read(tripProvider.notifier).create(
           route: routes.routes.first,
@@ -169,8 +169,12 @@ void main() {
     expect(find.byKey(const Key('trip_countdown')), findsOneWidget);
     expect(find.text('Not yet registered on the server'), findsOneWidget);
 
-    await tester.scrollUntilVisible(find.byKey(const Key('trip_sos')), 200, scrollable: find.byType(Scrollable).first);
-    await tester.ensureVisible(find.byKey(const Key('trip_sos')));
+    // Layout: status + timer card on top, check-in / Telegram share in the middle, SOS pinned at the bottom.
+    expect(find.byKey(const Key('trip_status_card')), findsOneWidget);
+    expect(find.byKey(const Key('trip_sos')), findsOneWidget);
+    expect(find.byKey(const Key('trip_checkin')), findsOneWidget);
+    expect(find.byKey(const Key('trip_share_telegram')), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const Key('trip_invite_telegram')), 200, scrollable: find.byType(Scrollable).first);
     await tester.pump(const Duration(milliseconds: 300));
     // The trip screen shows the emergency contacts card with the Telegram invite.
     expect(find.byKey(const Key('trip_invite_telegram')), findsOneWidget);
@@ -291,7 +295,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('ДЕМО МАРШРУТ — ЧЫНЫГЫ НАВИГАЦИЯ ҮЧҮН ЭМЕС'), findsOneWidget);
-    expect(find.text('Ала-Арча: Ак-Сай шаркыратмасы'), findsOneWidget);
+    expect(find.text('Ала-Арча: Ак-Сай шаркыратмасы жана Рацек алачыгы'), findsOneWidget);
     expect(find.text('Түзмөктө сакталган маршруттар көрсөтүлүүдө (офлайн).'), findsOneWidget);
     await unmount(tester, c);
   });

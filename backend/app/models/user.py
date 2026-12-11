@@ -16,6 +16,8 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(120))
     phone: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    # Passwordless sign-in: the app's install id, so a phone without a number can still sync.
+    device_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     country: Mapped[str | None] = mapped_column(String(80), nullable=True)
     language: Mapped[str] = mapped_column(String(2), default="en")
     experience_level: Mapped[str] = mapped_column(String(20), default="beginner")

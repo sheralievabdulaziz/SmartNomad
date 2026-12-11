@@ -2,6 +2,7 @@
 (default) and a Google AI Studio key (any format, e.g. "AIza..." or "AQ....") in LLM_API_KEY. Any failure falls back to the rule-based engine."""
 from __future__ import annotations
 
+import base64
 import json
 import logging
 
@@ -44,17 +45,30 @@ def function_declarations() -> list[dict]:
     return decls
 
 
+LANG_NAMES = {"ky": "Kyrgyz", "ru": "Russian", "en": "English"}
+
+SPEECH_PROMPT = """You are the speech recognition and translation engine of a safety app for hikers in Kyrgyzstan.
+The audio contains speech in Kyrgyz, Russian or English{hint}. It may be very short — even a single word
+(e.g. "суу", "жардам", "help", "вода") — recognise it anyway.
+1. recognized_text: transcribe exactly what was said, in the original language. Kyrgyz and Russian use Cyrillic;
+   Kyrgyz has the letters ң, ө, ү. Do not translate here and do not add words.
+2. translated_text: translate recognized_text into {target}. Keep it short and natural, as a local would say it.
+3. detected_lang: "ky", "ru" or "en" — the language that was actually spoken.
+If there is no intelligible speech (silence, noise), return empty strings and detected_lang "unknown".
+Return only the JSON object."""
+
+
 class GeminiEngine:
     name = "llm"
     provider = "gemini"
 
-    def __init__(self, http: httpx.Client | None = None):
+    def __init__(self, http: httpx.Client | None = None, timeout: float | None = None):
         s = get_settings()
         self.api_key = s.llm_api_key.strip()
         self.model = s.gemini_model
         self.url = f"{s.gemini_api_url.rstrip('/')}/models/{self.model}:generateContent"
         self.max_rounds = s.llm_max_tool_rounds
-        self.http = http or httpx.Client(timeout=s.llm_timeout_seconds)
+        self.http = http or httpx.Client(timeout=timeout or s.llm_timeout_seconds)
 
     def _post(self, body: dict) -> dict:
         try:
@@ -137,3 +151,31 @@ class GeminiEngine:
         except Exception as exc:  # network, quota, parse — fall back to the offline glossary
             log.warning("Gemini translate failed: %s", type(exc).__name__)
             return None
+
+    def speech_translate(self, audio: bytes, mime_type: str, target_lang: str, source_lang: str | None = None) -> dict:
+        """Audio -> {"recognized_text", "translated_text", "detected_lang"}. Raises LLMError on any failure."""
+        hint = f" (the user selected {LANG_NAMES[source_lang]}, but trust what you hear)" if source_lang in LANG_NAMES else ""
+        prompt = SPEECH_PROMPT.format(hint=hint, target=LANG_NAMES.get(target_lang, "Russian"))
+        data = self._post({
+            "contents": [{"role": "user", "parts": [
+                {"inlineData": {"mimeType": mime_type, "data": base64.b64encode(audio).decode()}},
+                {"text": prompt},
+            ]}],
+            "generationConfig": {
+                "temperature": 0.1, "responseMimeType": "application/json",
+                "responseSchema": {"type": "object", "required": ["recognized_text", "translated_text", "detected_lang"],
+                                   "properties": {
+                                       "recognized_text": {"type": "string"}, "translated_text": {"type": "string"},
+                                       "detected_lang": {"type": "string", "enum": ["ky", "ru", "en", "unknown"]}}},
+            },
+        })
+        try:
+            parts = data["candidates"][0]["content"]["parts"]
+            obj = json.loads("".join(p.get("text", "") for p in parts))
+            return {
+                "recognized_text": str(obj.get("recognized_text") or "").strip(),
+                "translated_text": str(obj.get("translated_text") or "").strip(),
+                "detected_lang": str(obj.get("detected_lang") or "unknown"),
+            }
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            raise LLMError(f"gemini speech: bad response ({type(exc).__name__})") from None

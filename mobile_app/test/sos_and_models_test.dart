@@ -3,7 +3,8 @@ import 'package:safe_trek_kg/data/models/trip.dart';
 import 'package:safe_trek_kg/data/models/user_profile.dart';
 import 'package:safe_trek_kg/services/location_service.dart';
 import 'package:safe_trek_kg/features/assistant/assistant_screen.dart' show engineLabel;
-import 'package:safe_trek_kg/services/speech_service.dart';
+import 'package:safe_trek_kg/services/emergency_phrases.dart';
+import 'package:safe_trek_kg/services/voice_recorder.dart';
 import 'package:safe_trek_kg/state/nearby.dart';
 import 'package:safe_trek_kg/state/settings.dart';
 import 'package:safe_trek_kg/state/trip.dart';
@@ -76,11 +77,23 @@ void main() {
     expect(cleared.clientToken, 'ClientTok1234567');
   });
 
-  test('speech locale: Kyrgyz falls back to Russian when the recognizer lacks it', () {
-    expect(SpeechService.chooseLocale('ky', ['en_US', 'ru_RU']), ('ru_RU', true));
-    expect(SpeechService.chooseLocale('ky', ['ky_KG', 'ru_RU']), ('ky_KG', false));
-    expect(SpeechService.chooseLocale('en', ['en-GB']), ('en-GB', false));
-    expect(SpeechService.chooseLocale('ru', const []), ('ru_RU', false));
+  test('voice level meter maps dBFS to 0..1', () {
+    expect(levelFromDb(-60), 0);
+    expect(levelFromDb(-90), 0);
+    expect(levelFromDb(0), 1);
+    expect(levelFromDb(-30), closeTo(0.5, 1e-9));
+    expect(levelFromDb(double.nan), 0);
+  });
+
+  test('emergency phrasebook: 6 offline phrases in ky / ru / en', () {
+    expect(kEmergencyPhrases, hasLength(6));
+    expect(kEmergencyPhrases.first.ru, 'Мне нужна помощь');
+    expect(kEmergencyPhrases.first.ky, 'Жардам керек');
+    expect(kEmergencyPhrases.map((p) => p.ky), containsAll(['Жакынкы айыл кайда?', 'Адам жаракат алды',
+        'Суу жана тамак керек', 'Жолдон адашып калдым', 'Куткаруучуларды чакыргыла']));
+    for (final p in kEmergencyPhrases) {
+      expect([p.text('ky'), p.text('ru'), p.text('en')].every((t) => t.isNotEmpty), isTrue);
+    }
   });
 
   test('nearby hiker JSON and AI engine label', () {

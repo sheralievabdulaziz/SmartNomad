@@ -35,6 +35,43 @@ def weather(
     return weather_service.get_weather(lat, lon, elevation, days)
 
 
+def highest_point(route: Route) -> dict:
+    line = next((f for f in route.geojson["features"] if f["geometry"]["type"] == "LineString"), None)
+    coords = [c for c in (line["geometry"]["coordinates"] if line else []) if len(c) > 2 and c[2] is not None]
+    if not coords:
+        sp = route.start_point
+        return {"lat": sp["lat"], "lon": sp["lon"], "elevation_m": route.max_altitude_m}
+    lon, lat, alt = max(coords, key=lambda c: c[2])[:3]
+    return {"lat": lat, "lon": lon, "elevation_m": alt}
+
+
+@router.get("/api/routes/{route_id}/weather")
+def route_weather(
+    route_id: str,
+    lat: float | None = Query(default=None, ge=-90, le=90),
+    lon: float | None = Query(default=None, ge=-180, le=180),
+    elevation: float | None = Query(default=None, ge=-500, le=9000),
+    days: int = Query(default=3, ge=1, le=7),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Mountain forecast (Open-Meteo, cached 30 min) at the route's highest point, or at ?lat&lon (e.g. the hiker's
+    last fix). weather_alert is true for gusts > 15 m/s, temperature < -10 °C or heavy precipitation."""
+    route = get_route_or_404(db, route_id)
+    if (lat is None) != (lon is None):
+        raise HTTPException(422, "Provide both lat and lon")
+    point = highest_point(route)
+    where = "route_highest_point"
+    if lat is not None:
+        # without an explicit elevation Open-Meteo uses its own terrain model for that exact point
+        point = {"lat": lat, "lon": lon, "elevation_m": elevation}
+        where = "custom_point"
+    elif elevation is not None:
+        point["elevation_m"] = elevation
+    w = weather_service.get_weather(point["lat"], point["lon"], point["elevation_m"], days)
+    return {**w, "route_id": route.id, "route_slug": route.slug, "point": {**point, "kind": where},
+            "card": weather_service.card(w)}
+
+
 @router.post("/api/risk/assessment")
 def risk_assessment(body: risk_service.RiskInput, db: Session = Depends(get_db)) -> dict:
     route = None

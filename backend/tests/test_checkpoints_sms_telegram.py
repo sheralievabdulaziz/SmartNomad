@@ -21,9 +21,9 @@ def _trip(db, trip_id) -> Trip:
 def test_route_checkpoints_copied_and_missed_checkpoint_alerts_early(client, auth, db):
     headers, _ = auth
     route = client.get("/api/routes/1").json()
-    assert len(route["checkpoints"]) == 3 and route["checkpoints"][0]["has_signal"] is True
+    assert len(route["checkpoints"]) == 4 and route["checkpoints"][0]["has_signal"] is True
     t = make_trip(client, headers, hours=5, checkpoints=None, emergency_telegram_chat_id="555000111")
-    assert [c["status"] for c in t["checkpoints"]] == ["pending"] * 3
+    assert [c["status"] for c in t["checkpoints"]] == ["pending"] * 4
     assert t["checkpoints"][0]["expected_at"] and t["emergency_contact_linked"] is True
     trip = _trip(db, t["id"])
     start = trip.actual_start_time
@@ -62,9 +62,9 @@ def test_custom_checkpoints_and_slow_group_scaling(client, auth, db):
     t = make_trip(client, headers, hours=3, checkpoints=[
         {"name": "Point B", "lat": 42.5, "lon": 74.5, "expected_minutes_from_start": 45, "has_signal": True}])
     assert [(c["name"], c["expected_minutes_from_start"]) for c in t["checkpoints"]] == [("Point B", 45)]
-    # route defaults are calibrated for 5 h; a 10 h plan doubles the gate times
-    slow = make_trip(client, headers, hours=10, checkpoints=None)
-    assert slow["checkpoints"][0]["expected_minutes_from_start"] == 100
+    # route defaults are calibrated for 8 h; a 16 h plan doubles the gate times
+    slow = make_trip(client, headers, hours=16, checkpoints=None)
+    assert slow["checkpoints"][0]["expected_minutes_from_start"] == 80
 
 
 # ------------------------------------------------------------------------------------------ SMS

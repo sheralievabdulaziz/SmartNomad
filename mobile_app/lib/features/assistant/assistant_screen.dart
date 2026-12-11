@@ -1,12 +1,18 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
+import '../../data/api_client.dart';
+import '../../services/emergency_phrases.dart';
 import '../../services/phrasebook.dart';
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
 import '../../widgets/mic_button.dart';
+import '../../widgets/voice_record_button.dart';
 import 'chat_controller.dart';
 import 'recommendation_card.dart';
 
@@ -212,10 +218,13 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
   String? _source; // null = auto
   String _target = 'ky';
   bool _busy = false;
+  bool _voiceBusy = false;
   Map<String, String> _out = const {};
   String? _note;
   bool _important = false;
-  bool _fromVoice = false;
+  // Last voice result: what was heard (original) and in which language.
+  String? _heard;
+  String? _heardLang;
 
   @override
   void dispose() {
@@ -223,10 +232,58 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
     super.dispose();
   }
 
+  /// Voice: the WAV goes to the server → Gemini recognises the speech (ky / ru / en, even one word)
+  /// and translates it → we show both and read the translation aloud.
+  Future<void> _translateVoice(File file) async {
+    final l = context.l10n;
+    if (!ref.read(isOnlineProvider)) {
+      showSnack(context, l.voiceNeedsInternet, color: StkColors.warning);
+      return;
+    }
+    setState(() => _voiceBusy = true);
+    try {
+      final r = await ref.read(apiClientProvider).translateAudio(file.path, target: _target, source: _source);
+      if (!mounted) return;
+      final heard = '${r['recognized_text'] ?? ''}'.trim();
+      final translated = '${r['translated_text'] ?? ''}'.trim();
+      if (heard.isEmpty || r['no_speech'] == true) {
+        setState(() => _voiceBusy = false);
+        showSnack(context, l.voiceNoSpeech, color: StkColors.warning);
+        return;
+      }
+      final important = r['important'] == true;
+      final book = (r['phrasebook'] as Map?)?.cast<String, dynamic>();
+      setState(() {
+        _voiceBusy = false;
+        _heard = heard;
+        _heardLang = '${r['detected_lang'] ?? ''}';
+        _important = important;
+        _out = {
+          if (book != null)
+            for (final k in _langs)
+              if (book[k] is String) k: book[k] as String,
+          _target: translated,
+        };
+        _note = important ? l.translatorBothLocal : null;
+        _input.text = heard;
+      });
+      if (translated.isNotEmpty) await _speak(translated, _target);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _voiceBusy = false);
+      showSnack(
+        context,
+        e.statusCode == 503 ? l.voiceServerUnavailable : (e.isNetwork ? l.voiceNeedsInternet : l.commonError('$e')),
+        color: StkColors.warning,
+      );
+    }
+  }
+
   Future<void> _translate() async {
     final l = context.l10n;
     final text = _input.text.trim();
     if (text.isEmpty) return;
+    FocusScope.of(context).unfocus();
     setState(() => _busy = true);
     Map<String, String> out = {};
     String? note;
@@ -235,11 +292,11 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
       if (!ref.read(connectivityProvider).isOnline) throw Exception('offline');
       final r = await ref.read(apiClientProvider).translate(text, _target, source: _source);
       important = r['important'] == true;
-      out[_target] = '${r['translation'] ?? ''}';
+      out[_target] = '${r['translated_text'] ?? r['translation'] ?? ''}';
       for (final k in _langs) {
         if (r[k] is String) out[k] = r[k] as String;
       }
-      if (r['both_local'] == true || important) note = l.translatorBothLocal;
+      if (r['both_local'] != null || important) note = l.translatorBothLocal;
     } catch (_) {
       final book = await ref.read(phrasebookProvider.future);
       final m = book.match(text);
@@ -257,10 +314,9 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
       _out = out;
       _note = note;
       _important = important;
+      _heard = null;
+      _heardLang = null;
     });
-    // Voice in → voice out: read the translation aloud for the person you are talking to.
-    if (_fromVoice && (out[_target] ?? '').isNotEmpty) await _speak(out[_target]!, _target);
-    _fromVoice = false;
   }
 
   Future<void> _speak(String text, String lang) async {
@@ -268,9 +324,53 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
     if (fallback && mounted) showSnack(context, context.l10n.ttsVoiceFallback);
   }
 
+  /// Offline phrase: shown huge at once (to show a local) and read aloud in the target language.
+  Future<void> _showPhrase(EmergencyPhrase p) async {
+    final speakLang = _target;
+    unawaited(_speak(p.text(speakLang), speakLang));
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        insetPadding: const EdgeInsets.all(16),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('🇰🇬 ${p.ky}', key: const Key('phrase_big_ky'), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, height: 1.15)),
+            const SizedBox(height: 16),
+            Text('🇷🇺 ${p.ru}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Text('🇬🇧 ${p.en}', style: TextStyle(fontSize: 18, color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
+            const SizedBox(height: 20),
+            Row(children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () => _speak(p.text(speakLang), speakLang),
+                  icon: const Icon(Icons.volume_up),
+                  label: Text(context.l10n.translatorSpeak),
+                ),
+              ),
+              const SizedBox(width: 8),
+              TextButton(onPressed: () => Navigator.pop(ctx), child: Text(context.l10n.commonClose)),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  static const _phraseIcons = {
+    'help': Icons.sos,
+    'village': Icons.holiday_village_outlined,
+    'injured': Icons.medical_services_outlined,
+    'water_food': Icons.water_drop_outlined,
+    'lost': Icons.wrong_location_outlined,
+    'rescue': Icons.health_and_safety_outlined,
+  };
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final uiLang = context.contentLang;
     final shown = <String>[
       _target,
       if (_important) ...['ky', 'ru'].where((k) => k != _target),
@@ -280,10 +380,12 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
         Expanded(
           child: DropdownButtonFormField<String?>(
             initialValue: _source,
+            isExpanded: true,
             decoration: InputDecoration(labelText: l.translatorFrom),
             items: [
               DropdownMenuItem(value: null, child: Text(l.translatorAuto)),
-              for (final k in _langs) DropdownMenuItem(value: k, child: Text('${_flags[k]} ${kLanguageNativeNames[k]}')),
+              for (final k in _langs)
+                DropdownMenuItem(value: k, child: Text('${_flags[k]} ${kLanguageNativeNames[k]}', overflow: TextOverflow.ellipsis)),
             ],
             onChanged: (v) => setState(() => _source = v),
           ),
@@ -292,55 +394,52 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
         Expanded(
           child: DropdownButtonFormField<String>(
             initialValue: _target,
+            isExpanded: true,
             decoration: InputDecoration(labelText: l.translatorTo),
             items: [
-              for (final k in _langs) DropdownMenuItem(value: k, child: Text('${_flags[k]} ${kLanguageNativeNames[k]}')),
+              for (final k in _langs)
+                DropdownMenuItem(value: k, child: Text('${_flags[k]} ${kLanguageNativeNames[k]}', overflow: TextOverflow.ellipsis)),
             ],
             onChanged: (v) => setState(() => _target = v ?? 'ky'),
           ),
         ),
       ]),
-      const SizedBox(height: 12),
-      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
-          child: TextField(
-            controller: _input,
-            minLines: 2,
-            maxLines: 5,
-            decoration: InputDecoration(labelText: l.translatorInput),
+      const SizedBox(height: 8),
+      Center(
+        child: VoiceRecordButton(
+          key: const Key('translator_mic'),
+          size: 88,
+          busy: _voiceBusy,
+          onRecorded: _translateVoice,
+        ),
+      ),
+      if (_heard != null)
+        Card(
+          key: const Key('voice_result'),
+          margin: const EdgeInsets.only(top: 12),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${l.voiceYouSaid}${_flags[_heardLang] != null ? ' ${_flags[_heardLang]}' : ''}',
+                  style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: 4),
+              Text(_heard!, key: const Key('voice_heard'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            ]),
           ),
         ),
-        const SizedBox(width: 8),
-        MicButton(
-          key: const Key('translator_mic'),
-          size: 30,
-          lang: () => _source ?? context.contentLang,
-          onText: (t) => setState(() => _input.text = t),
-          onDone: (t) {
-            if (t.trim().isEmpty) return;
-            _input.text = t;
-            _fromVoice = true;
-            _translate();
-          },
-        ),
-      ]),
-      const SizedBox(height: 12),
-      FilledButton.icon(
-        onPressed: _busy ? null : _translate,
-        icon: _busy
-            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-            : const Icon(Icons.translate),
-        label: Text(l.translatorTranslate),
-      ),
-      const SizedBox(height: 16),
       if (_note != null)
-        Text(_note!, style: TextStyle(color: _important ? StkColors.emergency : StkColors.secondary, fontWeight: FontWeight.w700)),
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(_note!, style: TextStyle(color: _important ? StkColors.emergency : StkColors.secondary, fontWeight: FontWeight.w700)),
+        ),
       for (final k in shown)
         Card(
           margin: const EdgeInsets.only(top: 8),
+          color: k == _target ? StkColors.primary.withValues(alpha: 0.08) : null,
           child: ListTile(
             leading: Text(_flags[k]!, style: const TextStyle(fontSize: 26)),
-            title: Text(_out[k]!, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            title: Text(_out[k]!, key: Key('translation_$k'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+            subtitle: k == _target ? Text(l.voiceTranslation) : null,
             trailing: IconButton(
               tooltip: l.translatorSpeak,
               icon: const Icon(Icons.volume_up, size: 30),
@@ -348,6 +447,68 @@ class _TranslatorTabState extends ConsumerState<TranslatorTab> {
             ),
           ),
         ),
+      // ---------------------------------------------------------------- offline emergency phrases
+      Padding(
+        padding: const EdgeInsets.only(top: 20, bottom: 8),
+        child: Text(l.emergencyPhrasebookTitle,
+            key: const Key('emergency_phrasebook_title'),
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+      ),
+      GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: kEmergencyPhrases.length,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          mainAxisExtent: 104,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+        ),
+        itemBuilder: (context, i) {
+          final p = kEmergencyPhrases[i];
+          final first = uiLang == 'ky' ? p.ky : (uiLang == 'en' ? p.en : p.ru);
+          final second = uiLang == 'ky' ? p.ru : p.ky;
+          return FilledButton.tonal(
+            key: Key('emergency_phrase_${p.id}'),
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.all(10),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              backgroundColor: p.id == 'help' || p.id == 'rescue' ? StkColors.emergency.withValues(alpha: 0.14) : null,
+            ),
+            onPressed: () => _showPhrase(p),
+            child: Row(children: [
+              Icon(_phraseIcons[p.id] ?? Icons.chat, size: 28),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(first, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                  Text(second, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                ]),
+              ),
+            ]),
+          );
+        },
+      ),
+      // ---------------------------------------------------------------- manual text input
+      const SizedBox(height: 20),
+      TextField(
+        key: const Key('translator_input'),
+        controller: _input,
+        minLines: 1,
+        maxLines: 4,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _translate(),
+        decoration: InputDecoration(labelText: l.translatorInput),
+      ),
+      const SizedBox(height: 8),
+      FilledButton.icon(
+        key: const Key('translator_translate'),
+        onPressed: _busy ? null : _translate,
+        icon: _busy
+            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.translate),
+        label: Text(l.translatorTranslate),
+      ),
     ]);
   }
 }

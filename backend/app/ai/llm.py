@@ -138,6 +138,29 @@ def get_llm():
     return _engine
 
 
+_speech_engine = None
+
+
+def get_speech_engine():
+    """Gemini engine for audio (speech -> text -> translation), or None when Gemini is not configured.
+    Claude does not take audio input, so LLM_PROVIDER=anthropic disables voice translation on the server."""
+    global _speech_engine
+    s = get_settings()
+    if not s.llm_enabled or s.effective_llm_provider != "gemini":
+        return None
+    if _speech_engine is None:
+        from app.ai.gemini import GeminiEngine
+
+        _speech_engine = GeminiEngine(timeout=max(60.0, float(s.llm_timeout_seconds)))
+    return _speech_engine
+
+
+def set_speech_engine(engine) -> None:
+    """Test hook."""
+    global _speech_engine
+    _speech_engine = engine
+
+
 def set_llm(engine) -> None:
     """Test hook."""
     global _engine

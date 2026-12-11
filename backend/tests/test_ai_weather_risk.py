@@ -91,7 +91,7 @@ def test_risk_beginner_without_acclimatization_above_3000_is_not_recommended(cli
 
 
 def test_risk_levels_and_colors(client):
-    low = _risk(client, route_id=1, experience_level="experienced", fitness_level="high", days_in_kyrgyzstan=7,
+    low = _risk(client, route_id=5, experience_level="experienced", fitness_level="high", days_in_kyrgyzstan=7,
                 group_size=3)
     assert low["level"] == "low" and low["color"] == "#22c55e"
     hard_beginner = _risk(client, route_id=4, experience_level="beginner", days_in_kyrgyzstan=10,
@@ -120,11 +120,12 @@ def test_recommend_rule_based_for_beginner(client):
                                                     "days_available": 1, "language": "en"}).json()
     assert r["engine"] == "rule_based" and r["fallback_reason"] == "LLM_API_KEY not set"
     recs = r["recommendations"]
-    assert recs[0]["slug"] == "ala-archa-ak-sai-waterfall" and recs[0]["recommended"]
+    assert recs[0]["difficulty"] == "easy" and recs[0]["recommended"]
     by_slug = {x["slug"]: x for x in recs}
     assert by_slug["ala-kul-pass-altyn-arashan"]["risk"]["level"] == "not_recommended"
     assert by_slug["son-kul"]["recommended"] is False
-    assert "Ala-Archa" in r["summary"]
+    assert recs[0]["name"] in r["summary"]
+    assert len(recs) == 12
 
 
 def test_recommend_uses_logged_in_profile(client):
@@ -133,7 +134,7 @@ def test_recommend_uses_logged_in_profile(client):
     h = {"Authorization": f"Bearer {data['access_token']}"}
     r = client.post("/api/routes/recommend", headers=h, json={"days_available": 3, "interests": ["lake"]}).json()
     assert r["profile"]["experience_level"] == "experienced" and r["profile"]["language"] == "ru"
-    assert r["recommendations"][0]["slug"] in ("ala-kul-pass-altyn-arashan", "son-kul")
+    assert r["recommendations"][0]["slug"] in ("ala-kul-pass-altyn-arashan", "son-kul", "sary-chelek-lake")
     assert all(x["recommended"] for x in r["recommendations"])
 
 
@@ -186,7 +187,7 @@ def test_translate_important_returns_ky_and_ru(client):
 # ------------------------------------------------------------------ offline packages
 def test_offline_packages(client):
     lst = client.get("/api/offline/packages").json()
-    assert len(lst) == 4 and all(p["tile_count"] > 0 and p["version"] == 1 for p in lst)
+    assert len(lst) == 12 and all(p["tile_count"] > 0 and p["version"] == 1 for p in lst)
     pkg = client.get("/api/offline/packages/4").json()
     assert pkg["disclaimer"] == "DEMO ROUTE — NOT FOR REAL NAVIGATION"
     assert pkg["geojson"]["type"] == "FeatureCollection" and len(pkg["elevation_profile"]) > 10
@@ -261,3 +262,47 @@ def test_llm_failure_falls_back_to_rules(client, monkeypatch):
     assert r["engine"] == "rule_based" and r["fallback_reason"].startswith("llm_error")
     rec = client.post("/api/routes/recommend", json={"experience_level": "beginner"}).json()
     assert rec["engine"] == "rule_based" and rec["recommendations"]
+
+
+def test_route_weather_endpoint_and_mountain_alert(monkeypatch, client):
+    from datetime import datetime, timedelta
+
+    from app.config import get_settings
+    from app.services import weather
+    from app.services.sun import KG_TZ
+
+    now = datetime.now(KG_TZ).replace(minute=0, second=0, microsecond=0)
+    hours = [(now + timedelta(hours=i)).strftime("%Y-%m-%dT%H:00") for i in range(-2, 30)]
+    calm = {
+        "elevation": 3370, "timezone": "Asia/Bishkek",
+        "current": {"temperature_2m": 6.0, "apparent_temperature": 3.0, "precipitation": 0.0, "weather_code": 1,
+                    "wind_speed_10m": 18.0, "wind_gusts_10m": 30.0},
+        "hourly": {"time": hours, "temperature_2m": [5.0] * len(hours), "precipitation_probability": [10] * len(hours),
+                   "wind_speed_10m": [18.0] * len(hours), "weather_code": [1] * len(hours)},
+        "daily": {"time": [now.date().isoformat()], "temperature_2m_max": [9.0], "temperature_2m_min": [-2.0],
+                  "sunrise": [now.strftime("%Y-%m-%dT07:50")], "sunset": [now.strftime("%Y-%m-%dT17:31")],
+                  "wind_gusts_10m_max": [40.0], "precipitation_sum": [0.0]},
+    }
+    calls = []
+    monkeypatch.setattr(get_settings(), "weather_offline", False)
+    monkeypatch.setattr(weather, "fetch_open_meteo", lambda *a: calls.append(a) or calm)
+    weather.clear_cache()
+    w = client.get("/api/routes/ala-archa-ak-sai-waterfall/weather").json()
+    assert w["point"]["kind"] == "route_highest_point" and w["point"]["elevation_m"] == 3370
+    assert calls[0][2] == 3370  # forecast requested for the route's altitude
+    assert w["weather_alert"] is False and w["card"]["sunset_local"] == "17:31"
+    assert w["card"]["wind_gusts_ms"] == 8.3 and len(w["hourly"]) == 24 and w["hourly"][0]["time_local"] >= hours[2]
+    # stormy and freezing at the hiker's position
+    storm = {**calm, "current": {**calm["current"], "temperature_2m": -14.0, "wind_gusts_10m": 72.0, "weather_code": 75}}
+    monkeypatch.setattr(weather, "fetch_open_meteo", lambda *a: storm)
+    w = client.get("/api/routes/1/weather", params={"lat": 42.55, "lon": 74.5, "elevation": 3000}).json()
+    assert w["point"]["kind"] == "custom_point" and w["weather_alert"] is True
+    assert {r["code"] for r in w["weather_alert_reasons"]} == {"wind", "cold", "precipitation"}
+    assert client.get("/api/routes/1/weather", params={"lat": 42.55}).status_code == 422
+    assert client.get("/api/routes/999/weather").status_code == 404
+    weather.clear_cache()
+    # the offline climate estimate can only warn about cold (it has no wind/precipitation data)
+    monkeypatch.setattr(get_settings(), "weather_offline", True)
+    est = client.get("/api/routes/1/weather").json()
+    assert est["card"]["is_estimate"] and {r["code"] for r in est["weather_alert_reasons"]} <= {"cold"}
+    weather.clear_cache()

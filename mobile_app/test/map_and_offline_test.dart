@@ -16,12 +16,35 @@ void main() {
   ];
   const labels = {'start': 'Start', 'finish': 'Finish'};
 
-  test('bundled seed contains the 4 demo routes with geometry', () {
-    expect(routes.length, 4);
+  test('bundled seed contains the 12 demo routes with geometry and checkpoints', () {
+    expect(routes.length, 12);
+    expect(routes.map((r) => r.slug).toSet(), hasLength(12));
+    expect(routes.map((r) => r.slug), containsAll(['skazka-canyon', 'tash-rabat-pass', 'sary-chelek-lake',
+        'arslanbob-big-waterfall', 'lenin-peak-edelweiss-meadow', 'kyrgyz-ata-national-park', 'chunkurchak-panorama',
+        'jeti-oguz-valley-of-flowers']));
     for (final r in routes) {
       expect(r.line.isEmpty, isFalse, reason: r.slug);
       expect(r.elevationProfile.length, greaterThan(5));
       expect(r.disclaimer, contains('DEMO'));
+      expect((r.json['checkpoints'] as List), isNotEmpty, reason: r.slug);
+    }
+  });
+
+  test('DEMO GPS walks every route from start to finish', () {
+    for (final r in routes) {
+      final line = r.line;
+      final w = SimulatedWalker(line, speedFactor: 100);
+      var t = DateTime.utc(2026, 7, 1, 8);
+      LocationFix? fix;
+      for (var i = 0; i < 2000 && w.alongM < line.lengthM; i++) {
+        t = t.add(const Duration(seconds: 5));
+        fix = w.step(const Duration(seconds: 5), t);
+        expect(fix.simulated, isTrue);
+        expect(fix.altitude, isNotNull, reason: r.slug);
+      }
+      expect(w.alongM, closeTo(line.lengthM, 1e-6), reason: r.slug);
+      expect(fix!.lat, closeTo(line.points.last.lat, 1e-6), reason: r.slug);
+      expect(fix.lon, closeTo(line.points.last.lon, 1e-6), reason: r.slug);
     }
   });
 

@@ -8,7 +8,7 @@ import '../../state/providers.dart';
 import '../../state/settings.dart';
 import '../../widgets/common.dart';
 import '../../widgets/elevation_chart.dart';
-import '../assistant/weather_summary.dart';
+import '../../widgets/weather_card.dart';
 
 class RouteDetailScreen extends ConsumerWidget {
   const RouteDetailScreen({super.key, required this.routeId});
@@ -60,7 +60,7 @@ class RouteDetailScreen extends ConsumerWidget {
             SectionTitle(l.mapElevationProfile),
             ElevationChart(profile: r.elevationProfile, height: 160),
             SectionTitle(l.recWeather),
-            WeatherSummary(routeId: r.id),
+            WeatherCard(routeId: r.id),
             if (r.hazards(lang).isNotEmpty) ...[
               SectionTitle(l.routeHazards),
               for (final h in r.hazards(lang))

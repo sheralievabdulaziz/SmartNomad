@@ -35,10 +35,8 @@ class _AppShellState extends ConsumerState<AppShell> {
       final n = ref.read(notificationsProvider);
       await n.requestPermission();
       if (!mounted) return;
-      final auth = ref.read(authStoreProvider);
-      if (!auth.hasToken && ref.read(isOnlineProvider)) {
-        await ref.read(profileProvider.notifier).syncAccount();
-      }
+      // Passwordless upsert: signs in (or pushes profile changes) in the background on every start.
+      if (ref.read(isOnlineProvider)) await ref.read(profileProvider.notifier).syncAccount();
       ref.read(actionQueueProvider).flush(force: true);
       _syncLocation();
     });

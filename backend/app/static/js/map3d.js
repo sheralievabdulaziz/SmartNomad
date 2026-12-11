@@ -1,14 +1,26 @@
-/* Safe Trek KG — shared MapLibre GL 3D map setup (Esri imagery + AWS Terrarium DEM + CARTO labels). */
+/* Safe Trek KG — shared MapLibre GL 3D map setup (OpenTopoMap relief / Esri imagery + AWS Terrarium DEM). */
 (function (global) {
   "use strict";
 
   const KG_CENTER = [74.77, 41.45];
   const TERRAIN = { source: "terrain-dem", exaggeration: 1.0 };
 
-  function style() {
+  // Default basemap: OpenTopoMap — clean relief map with contour lines, no API key and no watermarks.
+  // Satellite imagery stays available through the "Satellite" button.
+  const TOPO_ATTR = "Map data © OpenStreetMap contributors, SRTM · Map style © OpenTopoMap (CC-BY-SA)";
+
+  function style(basemap) {
+    const topo = basemap !== "satellite";
     return {
       version: 8,
       sources: {
+        topo: {
+          type: "raster",
+          tiles: ["a", "b", "c"].map((s) => `https://${s}.tile.opentopomap.org/{z}/{x}/{y}.png`),
+          tileSize: 256,
+          maxzoom: 17,
+          attribution: TOPO_ATTR,
+        },
         satellite: {
           type: "raster",
           tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
@@ -31,21 +43,15 @@
           maxzoom: 15,
           encoding: "terrarium",
         },
-        labels: {
-          type: "raster",
-          tiles: ["https://basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}.png"],
-          tileSize: 256,
-          attribution: "© OpenStreetMap contributors © CARTO",
-        },
       },
       layers: [
-        { id: "bg", type: "background", paint: { "background-color": "#0b1220" } },
-        { id: "satellite", type: "raster", source: "satellite" },
+        { id: "bg", type: "background", paint: { "background-color": "#0f172a" } },
+        { id: "topo", type: "raster", source: "topo", layout: { visibility: topo ? "visible" : "none" } },
+        { id: "satellite", type: "raster", source: "satellite", layout: { visibility: topo ? "none" : "visible" } },
         {
           id: "hillshade", type: "hillshade", source: "hillshade-dem",
-          paint: { "hillshade-shadow-color": "#0b1220", "hillshade-exaggeration": 0.25 },
+          paint: { "hillshade-shadow-color": "#0f172a", "hillshade-exaggeration": 0.2 },
         },
-        { id: "labels", type: "raster", source: "labels", paint: { "raster-opacity": 0.9 } },
       ],
       terrain: TERRAIN,
     };
@@ -65,6 +71,7 @@
         return b;
       };
       this.btn3d = mk("2D", "Toggle 2D / 3D", () => this.api.toggle3D());
+      this.btnBase = mk("🛰", "Satellite / relief map", () => this.api.toggleBasemap());
       this.btnRot = mk("⟳ 360°", "Rotate 360°", () => this.api.toggleRotate());
       mk("N", "Reset compass (north up)", () => this.api.resetNorth());
       this.el = el;
@@ -74,9 +81,10 @@
   }
 
   function create(containerId, opts = {}) {
+    let basemap = opts.basemap || "topo";
     const map = new maplibregl.Map({
       container: containerId,
-      style: style(),
+      style: style(basemap),
       center: opts.center || KG_CENTER,
       zoom: opts.zoom || 6,
       pitch: opts.pitch ?? 60,
@@ -117,6 +125,13 @@
           rafId = requestAnimationFrame(step);
         };
         rafId = requestAnimationFrame(step);
+      },
+      basemap: () => basemap,
+      toggleBasemap() {
+        basemap = basemap === "topo" ? "satellite" : "topo";
+        map.setLayoutProperty("topo", "visibility", basemap === "topo" ? "visible" : "none");
+        map.setLayoutProperty("satellite", "visibility", basemap === "satellite" ? "visible" : "none");
+        if (ctrl.btnBase) ctrl.btnBase.textContent = basemap === "topo" ? "🛰" : "⛰";
       },
       resetNorth() { map.easeTo({ bearing: 0, pitch: is3D ? 60 : 0, duration: 700 }); },
       flyToBbox(bbox, extra = {}) {

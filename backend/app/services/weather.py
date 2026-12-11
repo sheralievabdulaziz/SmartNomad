@@ -37,6 +37,18 @@ WMO = {
 }
 
 
+# Mountain thresholds for the weather_alert flag.
+ALERT_GUST_MS = 15.0
+ALERT_COLD_C = -10.0
+ALERT_PRECIP_MM_H = 4.0
+ALERT_PRECIP_DAY_MM = 15.0
+HEAVY_CODES = {65, 67, 75, 82, 86, 95, 96, 99}
+
+
+def kmh_to_ms(v: float | None) -> float | None:
+    return round(v / 3.6, 1) if v is not None else None
+
+
 def describe(code: int | None) -> dict:
     ky, ru, en = WMO.get(int(code) if code is not None else -1, ("Белгисиз", "Неизвестно", "Unknown"))
     return {"ky": ky, "ru": ru, "en": en}
@@ -76,6 +88,7 @@ def _estimate(lat: float, lon: float, elevation: float | None, days: int) -> dic
             "wind_speed_kmh": None, "wind_gusts_kmh": None, "precipitation_mm": None, "weather_code": None,
             "description": describe(None),
         },
+        "hourly": [],
         "daily": daily,
     }
 
@@ -103,6 +116,25 @@ def _parse(raw: dict, lat: float, lon: float, elevation: float | None) -> dict:
             "sunrise_local": sr[11:16] if sr else None, "sunset_local": ss[11:16] if ss else None,
             "sunrise_utc": _local_to_utc(sr), "sunset_utc": _local_to_utc(ss),
         })
+    h = raw.get("hourly", {})
+    now_local = datetime.now(KG_TZ).strftime("%Y-%m-%dT%H:00")
+    hourly = []
+    for i, ts in enumerate(h.get("time", [])):
+        if ts < now_local:
+            continue
+        if len(hourly) >= 24:
+            break
+
+        def hv(key, _i=i):
+            arr = h.get(key) or []
+            return arr[_i] if _i < len(arr) else None
+
+        hourly.append({
+            "time_local": ts, "temperature_c": hv("temperature_2m"),
+            "precipitation_probability": hv("precipitation_probability"),
+            "wind_speed_kmh": hv("wind_speed_10m"), "wind_speed_ms": kmh_to_ms(hv("wind_speed_10m")),
+            "weather_code": hv("weather_code"),
+        })
     return {
         "source": "open-meteo",
         "attribution": "Weather data by Open-Meteo.com (CC BY 4.0)",
@@ -115,6 +147,7 @@ def _parse(raw: dict, lat: float, lon: float, elevation: float | None) -> dict:
             "precipitation_mm": cur.get("precipitation"), "weather_code": cur.get("weather_code"),
             "description": describe(cur.get("weather_code")),
         },
+        "hourly": hourly,
         "daily": daily,
     }
 
@@ -125,6 +158,7 @@ def fetch_open_meteo(lat: float, lon: float, elevation: float | None, days: int)
         "latitude": round(lat, 4), "longitude": round(lon, 4), "timezone": "Asia/Bishkek", "forecast_days": days,
         "wind_speed_unit": "kmh",
         "current": "temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m",
+        "hourly": "temperature_2m,precipitation_probability,wind_speed_10m,weather_code",
         "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,"
                  "wind_speed_10m_max,wind_gusts_10m_max,sunrise,sunset",
     }
@@ -153,7 +187,11 @@ def get_weather(lat: float, lon: float, elevation: float | None = None, days: in
             log.warning("Open-Meteo unavailable (%s) — using offline estimate", type(exc).__name__)
             result = _estimate(lat, lon, elevation, days)
             result["error"] = f"open-meteo unavailable: {type(exc).__name__}"
+    cur = result.get("current", {})
+    cur["wind_speed_ms"] = kmh_to_ms(cur.get("wind_speed_kmh"))
+    cur["wind_gusts_ms"] = kmh_to_ms(cur.get("wind_gusts_kmh"))
     result["summary"] = summarize(result)
+    result.update(mountain_alert(result))
     with _cache_lock:
         _cache[key] = (now, result)
     return result
@@ -186,3 +224,47 @@ def clear_cache() -> None:
         _cache.clear()
 
 
+
+
+def mountain_alert(w: dict) -> dict:
+    """weather_alert = gusts > 15 m/s, temperature < -10 °C or heavy precipitation (now, next 12 h or today)."""
+    cur = w.get("current", {})
+    today = (w.get("daily") or [{}])[0]
+    next12 = (w.get("hourly") or [])[:12]
+    reasons: list[dict] = []
+    gusts = [x for x in (cur.get("wind_gusts_kmh"), today.get("wind_gusts_max_kmh")) if x is not None]
+    if gusts and max(gusts) / 3.6 > ALERT_GUST_MS:
+        ms = round(max(gusts) / 3.6)
+        reasons.append({"code": "wind", "value": ms, "ky": f"Катуу шамал: {ms} м/с чейин",
+                        "ru": f"Сильный ветер: порывы до {ms} м/с", "en": f"Strong wind: gusts up to {ms} m/s"})
+    temps = [x for x in (cur.get("temperature_c"), cur.get("apparent_temperature_c"), today.get("temp_min_c"))
+             if x is not None]
+    temps += [x["temperature_c"] for x in next12 if x.get("temperature_c") is not None]
+    if temps and min(temps) < ALERT_COLD_C:
+        t = round(min(temps))
+        reasons.append({"code": "cold", "value": t, "ky": f"Катуу суук: {t}°C", "ru": f"Сильный мороз: до {t}°C",
+                        "en": f"Severe cold: down to {t}°C"})
+    heavy = (cur.get("precipitation_mm") or 0) >= ALERT_PRECIP_MM_H
+    heavy |= (today.get("precipitation_sum_mm") or 0) >= ALERT_PRECIP_DAY_MM
+    heavy |= cur.get("weather_code") in HEAVY_CODES
+    heavy |= any(x.get("weather_code") in HEAVY_CODES and (x.get("precipitation_probability") or 0) >= 60 for x in next12)
+    if heavy:
+        reasons.append({"code": "precipitation", "ky": "Катуу жаан-чачын же чагылган",
+                        "ru": "Сильные осадки или гроза", "en": "Heavy precipitation or thunderstorm"})
+    return {"weather_alert": bool(reasons), "weather_alert_reasons": reasons}
+
+
+def card(w: dict) -> dict:
+    """Compact numbers for the phone / dispatcher card."""
+    cur = w.get("current", {})
+    today = (w.get("daily") or [{}])[0]
+    return {
+        "temperature_c": cur.get("temperature_c"), "apparent_temperature_c": cur.get("apparent_temperature_c"),
+        "wind_speed_ms": cur.get("wind_speed_ms"), "wind_gusts_ms": cur.get("wind_gusts_ms"),
+        "precipitation_mm": cur.get("precipitation_mm"), "weather_code": cur.get("weather_code"),
+        "description": cur.get("description"), "temp_min_c": today.get("temp_min_c"),
+        "temp_max_c": today.get("temp_max_c"), "sunrise_local": today.get("sunrise_local"),
+        "sunset_local": today.get("sunset_local"), "weather_alert": w.get("weather_alert", False),
+        "weather_alert_reasons": w.get("weather_alert_reasons", []), "source": w.get("source"),
+        "is_estimate": w.get("source") != "open-meteo", "fetched_at": w.get("fetched_at"),
+    }

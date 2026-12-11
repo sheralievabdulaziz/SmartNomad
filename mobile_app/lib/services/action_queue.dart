@@ -63,6 +63,12 @@ class ActionQueue extends ChangeNotifier {
   /// Called after `createTrip` succeeded: (tripLocalId, server TripOut json).
   Future<void> Function(String tripLocalId, Map<String, dynamic> serverTrip)? onTripRegistered;
 
+  /// Signs the device in (passwordless) before anything is sent; false = not possible right now.
+  Future<bool> Function()? ensureAuth;
+
+  /// The server answered 401: the token is stale, the next flush signs in again.
+  void Function()? onUnauthorized;
+
   /// Called for each action the server confirmed.
   void Function(QueuedAction action, Map<String, dynamic>? result)? onDelivered;
 
@@ -110,6 +116,8 @@ class ActionQueue extends ChangeNotifier {
     _flushing = true;
     notifyListeners();
     try {
+      final auth = ensureAuth;
+      if (auth != null && !await auth()) return;
       final now = _now();
       var open = await store.open();
       // Connection is back: everything saved offline is now pending.
@@ -191,6 +199,7 @@ class ActionQueue extends ChangeNotifier {
   }
 
   Future<void> _fail(QueuedAction a, ApiException e) async {
+    if (e.statusCode == 401) onUnauthorized?.call();
     final attempts = a.attempts + 1;
     if (!e.isRetryable) {
       await store.update(a.copyWith(status: QueueStatus.rejected, attempts: attempts, lastError: e.toString()));

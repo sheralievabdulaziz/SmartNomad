@@ -20,13 +20,16 @@ def test_rescue_requires_password(client):
     dash = client.get("/rescue")
     assert dash.status_code == 200
     assert BANNER in dash.text
-    for needle in ("maplibre-gl", "pitch: 60", "Acknowledge", "stat-active", "stat-overdue", "stat-sos", "Team Alpha"):
+    for needle in ("maplibre-gl", "pitch: 60", "Acknowledge", "stat-active", "stat-overdue", "stat-sos", "Team Alpha",
+                   'data-tab="trips"', 'data-tab="alerts"', 'data-tab="demo"', 'id="demo-badge"', "summary-btn",
+                   "/weather"):
         assert needle in dash.text
     js = client.get("/static/js/map3d.js").text
-    for needle in ("World_Imagery", "elevation-tiles-prod/terrarium", "terrarium", "voyager_only_labels",
+    for needle in ("World_Imagery", "elevation-tiles-prod/terrarium", "terrarium", "tile.opentopomap.org",
                    "exaggeration: 1.0", "Imagery © Esri, Maxar, Earthstar Geographics", "Terrain: Mapzen / AWS Open Data",
-                   "maxPitch: 80", "Rotate 360", "Toggle 2D / 3D", "Reset compass"):
+                   "maxPitch: 80", "Rotate 360", "Toggle 2D / 3D", "Reset compass", "toggleBasemap"):
         assert needle in js, needle
+    assert "API KEY" not in js and "voyager_only_labels" not in js and "bg-red-700" not in dash.text
     out = client.post("/rescue/logout", follow_redirects=False)
     assert out.status_code == 303
 
@@ -71,7 +74,7 @@ def test_rescue_overview_stats_and_acknowledge(client, auth):
     assert client.get("/api/rescue/overview").json()["stats"]["unacknowledged"] == 1
     assert client.post("/api/rescue/alerts/9999/acknowledge", json={}).status_code == 404
     routes = client.get("/api/rescue/routes").json()
-    assert len(routes) == 4 and all(len(r["line"]) > 5 for r in routes)
+    assert len(routes) == 12 and all(len(r["line"]) > 5 for r in routes)
     detail = client.get(f"/api/rescue/trips/{sim['id']}").json()
     assert len(detail["all_alerts"]) == 3
 

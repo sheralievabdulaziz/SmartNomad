@@ -114,7 +114,7 @@ through the `SafeTrek` JavaScript channel. `features/map/map_bridge.dart` is the
 
 ## Security and privacy
 
-- The access token, the generated device password and the medical card are kept in `flutter_secure_storage`
+- The access token and the medical card are kept in `flutter_secure_storage`
   (Android Keystore / iOS Keychain), not in SharedPreferences.
 - Cleartext HTTP is allowed only for `127.0.0.1`, `localhost` (loopback map server) and `10.0.2.2` (emulator → host);
   see `android/app/src/main/res/xml/network_security_config.xml`. A production backend must use HTTPS.

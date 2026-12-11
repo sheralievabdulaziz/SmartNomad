@@ -68,6 +68,9 @@ class TripNotifier extends Notifier<LocalTrip?> {
   LocalTrip? build() {
     final q = ref.read(actionQueueProvider);
     q.onTripRegistered = _onRegistered;
+    // Passwordless: the queue signs the device in on its own before sending (no manual sync button).
+    q.ensureAuth = () => ref.read(profileProvider.notifier).ensureSignedIn();
+    q.onUnauthorized = () => ref.read(profileProvider.notifier).tokenRejected();
     final raw = ref.watch(sharedPrefsProvider).getString(_key);
     if (raw == null) return null;
     return LocalTrip.fromJson((jsonDecode(raw) as Map).cast<String, dynamic>());

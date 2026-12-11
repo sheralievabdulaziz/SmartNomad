@@ -19,9 +19,9 @@ import '../services/notification_service.dart';
 import '../services/offline_map_manager.dart';
 import '../services/phrasebook.dart';
 import '../services/sms_service.dart';
-import '../services/speech_service.dart';
 import '../services/tile_sources.dart';
 import '../services/tts_service.dart';
+import '../services/voice_recorder.dart';
 import 'settings.dart';
 
 /// Things that must be loaded asynchronously before the first frame (see main.dart).
@@ -110,7 +110,7 @@ final ttsProvider = Provider<TtsService>((ref) => TtsService());
 
 final smsServiceProvider = Provider<SmsService>((ref) => SmsService());
 
-final speechProvider = Provider<SpeechService>((ref) => SpeechService());
+final voiceRecorderProvider = Provider<VoiceRecorder>((ref) => RecordVoiceRecorder());
 
 final phrasebookProvider = FutureProvider<Phrasebook>(
     (ref) async => Phrasebook.parse(await rootBundle.loadString('assets/data/phrasebook.json')));

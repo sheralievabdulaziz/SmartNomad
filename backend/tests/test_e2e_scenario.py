@@ -17,7 +17,7 @@ def test_full_safety_story(client, db):
     # 3. AI picks a route for her profile (rule-based fallback, no LLM key)
     rec = client.post("/api/routes/recommend", headers=h, json={"days_available": 1}).json()
     best = rec["recommendations"][0]
-    assert best["slug"] == "ala-archa-ak-sai-waterfall"
+    assert best["recommended"] and best["difficulty"] == "easy"
     # 4. risk check for a dangerous wish is explicit
     risky = client.post("/api/risk/assessment", json={"route_id": 4, "experience_level": "beginner",
                                                        "days_in_kyrgyzstan": 1, "use_weather": False}).json()

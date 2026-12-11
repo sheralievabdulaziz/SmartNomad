@@ -19,15 +19,28 @@ class UserBase(BaseModel):
     medical_info: str | None = Field(default=None, max_length=2000)
 
 
+PHONE_PATTERN = r"^\+?[0-9 ()-]{5,32}$"
+DEVICE_PATTERN = r"^[A-Za-z0-9_.:-]{8,64}$"
+
+
 class RegisterRequest(UserBase):
-    phone: str = Field(min_length=5, max_length=32, pattern=r"^\+?[0-9 ()-]{5,32}$")
-    password: str = Field(min_length=6, max_length=128)
+    """Passwordless upsert: an existing account with this phone (or device_id) is updated, never a 409."""
+
+    phone: str | None = Field(default=None, min_length=5, max_length=32, pattern=PHONE_PATTERN)
+    device_id: str | None = Field(default=None, pattern=DEVICE_PATTERN)
+    # Accepted for old app versions and ignored for sign-in.
+    password: str | None = Field(default=None, max_length=128)
     pledge_accepted: bool = False
 
 
 class LoginRequest(BaseModel):
-    phone: str
-    password: str
+    """Passwordless sign-in by phone or device_id; creates the account when it does not exist yet."""
+
+    phone: str | None = Field(default=None, max_length=32)
+    device_id: str | None = Field(default=None, pattern=DEVICE_PATTERN)
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    language: Lang | None = None
+    password: str | None = Field(default=None, max_length=128)
 
 
 class UserUpdate(BaseModel):
@@ -60,6 +73,8 @@ class UserOut(UserBase):
         out = cls.model_validate(user)
         out.emergency_contact_telegram_linked = bool(user.emergency_contact_telegram_chat_id)
         out.telegram_linked = bool(user.telegram_chat_id)
+        if out.phone.startswith("dev:"):  # device-only account: no phone number entered yet
+            out.phone = ""
         return out
 
 

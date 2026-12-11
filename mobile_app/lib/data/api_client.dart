@@ -64,8 +64,11 @@ class ApiClient {
   Future<Map<String, dynamic>> register(Map<String, dynamic> body) =>
       _map(() => dio.post('/api/auth/register', data: body));
 
-  Future<Map<String, dynamic>> login(String phone, String password) =>
-      _map(() => dio.post('/api/auth/login', data: {'phone': phone, 'password': password}));
+  /// Passwordless sign-in by phone and/or device id (the server creates the account if needed).
+  Future<Map<String, dynamic>> login({String? phone, String? deviceId, String? name}) => _map(() => dio.post(
+        '/api/auth/login',
+        data: {'phone': ?phone, 'device_id': ?deviceId, 'name': ?name},
+      ));
 
   Future<Map<String, dynamic>> me() => _map(() => dio.get('/api/auth/me'));
 
@@ -95,11 +98,27 @@ class ApiClient {
             'history': history,
           }));
 
+  /// Manual text translation (phrasebook → Gemini → glossary on the server).
   Future<Map<String, dynamic>> translate(String text, String target, {String? source}) => _map(
-      () => dio.post('/api/ai/translate', data: {'text': text, 'target_lang': target, 'source_lang': ?source}));
+      () => dio.post('/api/translate/text', data: {'text': text, 'target_lang': target, 'source_lang': ?source}));
 
-  Future<Map<String, dynamic>> weatherForRoute(int routeId, {int days = 3}) =>
-      _map(() => dio.get('/api/weather', queryParameters: {'route_id': routeId, 'days': days}));
+  /// Voice translation: the recorded file goes to Gemini (speech recognition + translation).
+  /// Returns {recognized_text, translated_text, detected_lang, no_speech, important, …}.
+  Future<Map<String, dynamic>> translateAudio(String path, {required String target, String? source}) async {
+    final name = path.split('/').last;
+    final ext = name.contains('.') ? name.split('.').last.toLowerCase() : 'wav';
+    final form = FormData.fromMap({
+      'audio': await MultipartFile.fromFile(path, filename: name, contentType: DioMediaType('audio', ext == 'm4a' ? 'mp4' : ext)),
+      'target_lang': target,
+      'source_lang': source ?? 'auto',
+    });
+    return _map(() => dio.post('/api/translate/audio', data: form));
+  }
+
+  /// Mountain forecast at the route's highest point (or at [lat]/[lon]), with `weather_alert` and a
+  /// compact `card` (Open-Meteo through the backend, cached 30 min there).
+  Future<Map<String, dynamic>> weatherForRoute(int routeId, {int days = 3, double? lat, double? lon}) =>
+      _map(() => dio.get('/api/routes/$routeId/weather', queryParameters: {'days': days, 'lat': ?lat, 'lon': ?lon}));
 
   Future<Map<String, dynamic>> risk(Map<String, dynamic> body) => _map(() => dio.post('/api/risk/assessment', data: body));
 
