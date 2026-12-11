@@ -1,5 +1,5 @@
 """Google Gemini engine (REST, function calling). Selected when LLM_PROVIDER=gemini, or with LLM_PROVIDER=auto
-(default) and a Google AI Studio key ("AIza...") in LLM_API_KEY. Any failure falls back to the rule-based engine."""
+(default) and a Google AI Studio key (any format, e.g. "AIza..." or "AQ....") in LLM_API_KEY. Any failure falls back to the rule-based engine."""
 from __future__ import annotations
 
 import json

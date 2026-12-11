@@ -256,3 +256,22 @@ def test_add_missing_columns(client):
     assert "trips.emergency_telegram_chat_id" in added and "trips.checkpoints" in added
     cols = {c["name"] for c in inspect(eng).get_columns("trips")}
     assert {"share_location_nearby", "telegram_username"} <= cols
+
+
+def test_llm_provider_auto_uses_gemini_for_any_real_key(monkeypatch):
+    from app.ai import llm
+    from app.config import get_settings
+
+    s = get_settings()
+    monkeypatch.setattr(s, "llm_provider", "auto")
+    for key in ("AIzaFAKE", "AQ.Ab8RN6FAKE", "some-other-key"):
+        monkeypatch.setattr(s, "llm_api_key", key)
+        assert s.llm_enabled and s.effective_llm_provider == "gemini"
+    for key in ("", "  ", "dummy", "DUMMY"):
+        monkeypatch.setattr(s, "llm_api_key", key)
+        assert not s.llm_enabled
+        monkeypatch.setattr(llm, "_engine", None)
+        assert llm.get_llm() is None
+    monkeypatch.setattr(s, "llm_api_key", "AQ.Ab8RN6FAKE")
+    monkeypatch.setattr(s, "llm_provider", "anthropic")
+    assert s.effective_llm_provider == "anthropic"

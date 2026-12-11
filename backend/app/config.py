@@ -67,7 +67,7 @@ class Settings(BaseSettings):
     sms_webhook_secret: str = ""
 
     # --- LLM (optional; rule-based engine is used when key is empty) ---
-    # auto => Gemini for Google AI Studio keys ("AIza..."), Claude otherwise. Or: anthropic / gemini.
+    # auto => Gemini whenever LLM_API_KEY is set (and not "dummy"). Or force: anthropic / gemini.
     llm_provider: str = "auto"
     llm_api_key: str = ""
     llm_model: str = "claude-opus-5-5"
@@ -109,7 +109,9 @@ class Settings(BaseSettings):
 
     @property
     def llm_enabled(self) -> bool:
-        return bool(self.llm_api_key.strip())
+        """A real key is configured: not empty and not the "dummy" placeholder."""
+        key = self.llm_api_key.strip()
+        return bool(key) and key.lower() != "dummy"
 
     @property
     def effective_llm_provider(self) -> str:
@@ -117,7 +119,9 @@ class Settings(BaseSettings):
         if p in ("gemini", "google"):
             return "gemini"
         if p == "auto":
-            return "gemini" if self.llm_api_key.strip().startswith("AIza") else "anthropic"
+            # Any real key means Gemini (Google AI Studio keys come as "AIza..." and "AQ...");
+            # set LLM_PROVIDER=anthropic explicitly to use Claude instead.
+            return "gemini" if self.llm_enabled else "none"
         return p
 
     @property
