@@ -10,6 +10,7 @@ import 'package:safe_trek_kg/app.dart';
 import 'package:safe_trek_kg/data/api_client.dart';
 import 'package:safe_trek_kg/data/models/route.dart';
 import 'package:safe_trek_kg/data/models/user_profile.dart';
+import 'package:safe_trek_kg/features/map/map_2d.dart';
 import 'package:safe_trek_kg/features/map/map_data.dart';
 import 'package:safe_trek_kg/router.dart';
 import 'package:safe_trek_kg/services/connectivity_service.dart';
@@ -156,6 +157,34 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     c.dispose();
+  });
+
+  test('2D map: hikers glide to each new ping instead of jumping', () {
+    final g = MarkerGlide();
+    expect(g.retarget({21: (42.50, 74.50)}, 1), isFalse); // first appearance: drawn in place
+    expect(g.at(21, 0), (42.50, 74.50));
+
+    expect(g.retarget({21: (42.51, 74.52), MarkerGlide.me: (42.4, 74.4)}, 1), isTrue);
+    expect(g.at(21, 0), (42.50, 74.50)); // starts where it was drawn
+    final mid = g.at(21, 0.5)!;
+    expect(mid.$1, inExclusiveRange(42.50, 42.51));
+    expect(mid.$2, inExclusiveRange(74.50, 74.52));
+    expect(g.at(21, 1), (42.51, 74.52));
+    expect(g.at(MarkerGlide.me, 0), (42.4, 74.4)); // new marker: no glide from nowhere
+
+    // Same positions again (5 s poll without movement): the running glide is not restarted.
+    expect(g.retarget({21: (42.51, 74.52), MarkerGlide.me: (42.4, 74.4)}, 0.3), isFalse);
+
+    // A new ping mid-glide continues from the current on-screen position — no snap back.
+    final now = g.at(21, 0.4)!;
+    expect(g.retarget({21: (42.52, 74.53), MarkerGlide.me: (42.4, 74.4)}, 0.4), isTrue);
+    expect(g.at(21, 0), now);
+    expect(g.at(21, 1), (42.52, 74.53));
+
+    // A jump to another area (> 0.5°) teleports.
+    g.retarget({21: (41.0, 75.5)}, 1);
+    expect(g.at(21, 0), (41.0, 75.5));
+    expect(g.at(MarkerGlide.me, 0), isNull);
   });
 
   test('checkpoints go to the map as small numbered stages, hikers parse status', () {

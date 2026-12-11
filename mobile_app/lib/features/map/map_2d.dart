@@ -36,20 +36,33 @@ class Map2D extends StatefulWidget {
   State<Map2D> createState() => _Map2DState();
 }
 
-class _Map2DState extends State<Map2D> with SingleTickerProviderStateMixin {
+class _Map2DState extends State<Map2D> with TickerProviderStateMixin {
   late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
 
+  /// Positions glide to each new ping (every 5 s) instead of jumping, like the 3D map.
+  late final AnimationController _glideT = AnimationController(vsync: this, duration: MarkerGlide.duration, value: 1);
+  final _glide = MarkerGlide();
+
   bool get _anySos => widget.people.any((p) => p.status == 'sos');
+
+  Map<Object, (double, double)> get _targets => {
+        for (final p in widget.people) p.tripId: (p.lat, p.lon),
+        if (widget.fix != null) MarkerGlide.me: (widget.fix!.lat, widget.fix!.lon),
+      };
 
   @override
   void initState() {
     super.initState();
+    _glide.retarget(_targets, 1);
     _syncPulse();
   }
 
   @override
   void didUpdateWidget(covariant Map2D old) {
     super.didUpdateWidget(old);
+    if (old.people != widget.people || old.fix != widget.fix) {
+      if (_glide.retarget(_targets, _glideT.value)) _glideT.forward(from: 0);
+    }
     _syncPulse();
   }
 
@@ -64,6 +77,7 @@ class _Map2DState extends State<Map2D> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     _pulse.dispose();
+    _glideT.dispose();
     super.dispose();
   }
 
@@ -87,6 +101,8 @@ class _Map2DState extends State<Map2D> with SingleTickerProviderStateMixin {
               people: widget.people,
               meLabel: widget.meLabel,
               pulse: _pulse,
+              glide: _glide,
+              glideT: _glideT,
             ),
           ),
         ),
@@ -105,7 +121,9 @@ class _Map2DPainter extends CustomPainter {
     required this.people,
     required this.meLabel,
     required this.pulse,
-  }) : super(repaint: pulse);
+    required this.glide,
+    required this.glideT,
+  }) : super(repaint: Listenable.merge([pulse, glideT]));
 
   final Map<String, dynamic>? data;
   final LocationFix? fix;
@@ -115,6 +133,8 @@ class _Map2DPainter extends CustomPainter {
   final List<MapPerson> people;
   final String meLabel;
   final Animation<double> pulse;
+  final MarkerGlide glide;
+  final Animation<double> glideT;
 
   /// A person: big round icon with a hiker glyph and the name in a pill above it; SOS gets a pulsing red halo.
   void _person(Canvas canvas, Offset o, String name, String status) {
@@ -258,8 +278,9 @@ class _Map2DPainter extends CustomPainter {
 
     // GPS dot + accuracy circle
     final f = fix;
-    if (f != null) {
-      final o = pt(f.lon, f.lat);
+    final me = f == null ? null : glide.at(MarkerGlide.me, glideT.value) ?? (f.lat, f.lon);
+    if (f != null && me != null) {
+      final o = pt(me.$2, me.$1);
       final metresPerDegLat = 111320.0;
       final accPx = (f.accuracy ?? 0) / metresPerDegLat * scale;
       if (accPx > 2) {
@@ -269,9 +290,10 @@ class _Map2DPainter extends CustomPainter {
 
     // other hikers, then "you" on top
     for (final p in people) {
-      _person(canvas, pt(p.lon, p.lat), p.name, p.status);
+      final at = glide.at(p.tripId, glideT.value) ?? (p.lat, p.lon);
+      _person(canvas, pt(at.$2, at.$1), p.name, p.status);
     }
-    if (f != null) _person(canvas, pt(f.lon, f.lat), meLabel, 'me');
+    if (me != null) _person(canvas, pt(me.$2, me.$1), meLabel, 'me');
 
     // north arrow
     final n = Offset(size.width - 26, 30);
@@ -311,4 +333,47 @@ class _Map2DPainter extends CustomPainter {
       old.dark != dark ||
       old.people != people ||
       old.meLabel != meLabel;
+}
+
+/// Smooth marker motion for the 2D map: when new positions arrive, every marker eases from where it is
+/// drawn right now to its new position (ease-out, 1.5 s) — the same feel as `moveSmooth` on the 3D map
+/// and in /rescue. New markers appear in place; jumps over 0.5° (another area) teleport.
+class MarkerGlide {
+  static const duration = Duration(milliseconds: 1500);
+  static const me = 'me';
+  static const _teleportDeg = 0.5;
+
+  Map<Object, (double, double)> _from = const {};
+  Map<Object, (double, double)> _to = const {};
+
+  /// Sets new targets; [t] is the current animation progress (0..1) of the previous glide.
+  /// Returns true when something moves and the animation should restart from 0.
+  bool retarget(Map<Object, (double, double)> targets, double t) {
+    if (_same(targets, _to)) return false;
+    final from = <Object, (double, double)>{};
+    var moving = false;
+    for (final e in targets.entries) {
+      final cur = at(e.key, t);
+      final far = cur == null ||
+          (cur.$1 - e.value.$1).abs() > _teleportDeg ||
+          (cur.$2 - e.value.$2).abs() > _teleportDeg;
+      from[e.key] = far ? e.value : cur;
+      if (!far && cur != e.value) moving = true;
+    }
+    _from = from;
+    _to = Map.of(targets);
+    return moving;
+  }
+
+  /// Position of [key] at progress [t] (lat, lon), or null if unknown.
+  (double, double)? at(Object key, double t) {
+    final to = _to[key];
+    if (to == null) return null;
+    final from = _from[key] ?? to;
+    final k = Curves.easeOutCubic.transform(t.clamp(0.0, 1.0));
+    return (from.$1 + (to.$1 - from.$1) * k, from.$2 + (to.$2 - from.$2) * k);
+  }
+
+  static bool _same(Map<Object, (double, double)> a, Map<Object, (double, double)> b) =>
+      a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
 }
